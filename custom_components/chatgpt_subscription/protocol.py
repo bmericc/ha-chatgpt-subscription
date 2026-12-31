@@ -116,9 +116,14 @@ def requires_web_search(text):
     return bool(_CURRENT.search(text))
 
 
-def response_payload(model, messages, instructions, *, web_search=False, require_search=False):
+def response_payload(model, messages, instructions, *, web_search=False, require_search=False, tools=None, tool_choice="auto"):
     payload = {"model": model, "input": messages, "instructions": instructions,
                "store": False, "stream": True}
+    if tools:
+        if web_search or require_search:
+            raise ProtocolError("MCP and web tools must be separate")
+        payload["tools"] = tools
+        payload["tool_choice"] = tool_choice
     if web_search or require_search:
         payload["tools"] = [{"type": "web_search"}]
         payload["tool_choice"] = {"type": "web_search"} if require_search else "auto"
@@ -132,6 +137,7 @@ class ResponseStream:
         self.completed = False
         self.searched = False
         self.sources = {}
+        self.output = []
 
     def feed(self, line):
         if not line.startswith("data:"):
@@ -149,6 +155,9 @@ class ResponseStream:
             self.searched = True
         elif kind == "response.completed":
             self.completed = True
+            self.output = (event.get("response") or {}).get("output", [])
+            if not isinstance(self.output, list) or any(not isinstance(item, dict) for item in self.output):
+                raise ProtocolError("Invalid response output")
             # The terminal response is authoritative. Never infer a search
             # from prose or a URL supplied by the model.
             for item in (event.get("response") or {}).get("output", []):

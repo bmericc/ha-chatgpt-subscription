@@ -23,6 +23,11 @@ def credential_store(hass, client_id):
     return Store(hass, 1, f"{DOMAIN}.{key}", private=True, atomic_writes=True)
 
 
+def mcp_store(hass, entry_id):
+    """Separate private storage for endpoint credentials and approved tool schemas."""
+    return Store(hass, 1, f"{DOMAIN}.mcp.{entry_id}", private=True, atomic_writes=True)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     store = credential_store(hass, entry.data["client_id"])
     credentials = await store.async_load()
@@ -38,6 +43,7 @@ async def async_unload_entry(hass, entry):
 
 
 async def async_remove_entry(hass, entry):
+    await mcp_store(hass, entry.entry_id).async_remove()
     store = credential_store(hass, entry.data["client_id"])
     credentials = await store.async_load()
     if credentials:

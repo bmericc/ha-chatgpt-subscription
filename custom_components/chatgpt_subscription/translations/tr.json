@@ -37,12 +37,71 @@
   "options": {
     "step": {
       "init": {
+        "title": "Asistan ve MCP ayarları",
+        "menu_options": {
+          "settings": "Asistan ayarları",
+          "mcp_add": "MCP sunucusu ekle",
+          "mcp_edit": "MCP sunucusu düzenle / bağlantıyı test et",
+          "mcp_remove": "MCP sunucusu sil"
+        }
+      },
+      "settings": {
         "title": "Asistan ayarları",
         "description": "Yerel komutlar yalnızca Assist’e açılmış cihazlarda Home Assistant tarafından işlenir. Exa etkinleştirilirse, OpenAI canlı araması doğrulanamadığında yalnızca güncel bilgi sorgunuz Exa'ya gönderilir. ChatGPT kimlik bilgileri veya sohbet geçmişi gönderilmez. Ücretsiz kullanım sınırlarına tabidir.",
         "data": {
           "exa_enabled": "Exa MCP yedek araması",
           "local_control": "Yerel Home Assistant komutları"
         }
+      },
+      "mcp_server": {
+        "title": "MCP bağlantısı",
+        "description": "HTTPS Streamable HTTP uç noktası. Kimlik bilgileri yalnızca bu sunucuya gönderilir. Düzenlemede aynı uç nokta için mevcut kimlik bilgisini korumak üzere alanı boş bırakın.",
+        "data": {
+          "name": "Sunucu adı",
+          "url": "MCP HTTPS adresi",
+          "auth": "Kimlik doğrulama",
+          "header": "API anahtarı başlığı",
+          "secret": "Token / API anahtarı"
+        }
+      },
+      "mcp_tools": {
+        "title": "MCP araç izinleri",
+        "description": "Bağlantı başarılı. {count} uygun araç bulundu. En fazla {limit} araç seçin. Yalnızca güvenilir ve salt okunur araçları seçin; sonuçları ChatGPT modeline gönderilir.",
+        "data": {
+          "tools": "İzin verilen araçlar",
+          "read_only": "Seçtiğim araçların salt okunur olduğunu doğruluyorum"
+        }
+      },
+      "mcp_edit": {
+        "title": "MCP sunucusu düzenle",
+        "data": {
+          "server": "Sunucu"
+        }
+      },
+      "mcp_remove": {
+        "title": "MCP sunucusu sil",
+        "description": "Seçilen sunucu ve kayıtlı kimlik bilgileri silinir.",
+        "data": {
+          "server": "Sunucu"
+        }
+      }
+    },
+    "error": {
+      "mcp_connect": "Bağlantı başarısız. HTTPS adresini ve kimlik doğrulamayı kontrol edin.",
+      "mcp_no_tools": "Uygun salt okunur araç bulunamadı.",
+      "mcp_permissions": "Araç seçin, izin sınırını aşmayın ve salt okunur onayını işaretleyin."
+    },
+    "abort": {
+      "mcp_empty": "Kayıtlı MCP sunucusu yok.",
+      "mcp_limit": "MCP sunucu sınırına ulaşıldı."
+    }
+  },
+  "selector": {
+    "mcp_auth": {
+      "options": {
+        "none": "Kimlik doğrulama yok",
+        "bearer": "Bearer token",
+        "api_key": "API anahtarı"
       }
     }
   }

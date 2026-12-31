@@ -111,21 +111,27 @@ class Client:
         raise ProtocolError("Model catalog unavailable")
 
     async def respond(self, model, messages, instructions, *, web_search=False, require_search=False):
+        stream = await self.respond_stream(model, messages, instructions, web_search=web_search, require_search=require_search)
+        return stream.result(require_search=require_search)
+
+    async def respond_stream(self, model, messages, instructions, *, web_search=False,
+                             require_search=False, tools=None, tool_choice="auto"):
         token = await self.access_token()
         for attempt in range(2):
             async with self.session.post(RESOURCE + "/responses",
                     json=response_payload(model, messages, instructions,
-                                          web_search=web_search, require_search=require_search),
+                                          web_search=web_search, require_search=require_search, tools=tools, tool_choice=tool_choice),
                     headers={"Authorization": "Bearer " + token, "Accept": "text/event-stream"},
                     allow_redirects=False, timeout=aiohttp.ClientTimeout(total=75)) as resp:
                 if resp.status == 200:
                     stream = ResponseStream()
                     async for line in resp.content:
                         stream.feed(line.decode("utf-8"))
-                    answer = stream.result(require_search=require_search)
+                    if not stream.completed:
+                        raise ProtocolError("Incomplete model response")
                     if stream.searched:
                         _LOGGER.info("Web search completed; citations=%d", len(stream.sources))
-                    return answer
+                    return stream
                 # Some eligible models/accounts still disallow hosted search.
                 # A generic 400/403/422 is deliberately not presented as a
                 # permanent entitlement diagnosis; never log response bodies.

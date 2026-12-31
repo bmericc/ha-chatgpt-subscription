@@ -2,7 +2,7 @@
 
 Experimental independent HACS custom integration for the official Sign in with ChatGPT plan-usage flow. This is not an official Home Assistant or OpenAI integration.
 
-**0.4.0 development preview:** v0.4.0 adds native local Assist intent routing. v0.1.0 was tested with Home Assistant 2026.12.4 and an authenticated ChatGPT plan for Turkish text conversation. v0.2.0 added hosted web search, whose live search tests were unsuccessful on the tested account. v0.3.0 adds optional Exa MCP fallback. Back up before upgrading.
+**0.5.0 development preview:** v0.5.0 adds a configurable, client-side multi-server MCP connector. v0.4.0 adds native local Assist intent routing. v0.1.0 was tested with Home Assistant 2026.12.4 and an authenticated ChatGPT plan for Turkish text conversation. v0.2.0 added hosted web search, whose live search tests were unsuccessful on the tested account. v0.3.0 adds optional Exa MCP fallback. Back up before upgrading.
 
 ## Features
 
@@ -32,7 +32,7 @@ Requires Home Assistant 2026.12 or newer (target, not verified minimum). Back up
 
 ### Upgrade from earlier versions
 
-Back up, replace only the integration directory with the v0.4.0 release, validate configuration and restart HA. Existing OAuth credentials, conversation agent and Assist profiles are retained; do not remove the existing config entry. No new scope or separately billed API key is required by this implementation.
+Back up, replace only the integration directory with the v0.5.0 release, validate configuration and restart HA. Existing OAuth credentials, conversation agent and Assist profiles are retained; do not remove the existing config entry. No new scope or separately billed API key is required by this implementation.
 
 **Local Home Assistant commands** is enabled by default. Manage entity exposure in Settings → Voice assistants → Expose; native commands use the original Assist context and language. A recognized local response (including errors) is returned unchanged. Local commands and responses are excluded from subsequent cloud chat history. Unmatched requests continue to ChatGPT; this does not let the model call arbitrary services or translate unsupported phrasing into device actions. Local STT/TTS must be configured separately for offline voice.
 
@@ -41,6 +41,14 @@ Enable **Exa MCP fallback** under the integration's Configure options if you con
 Ask the new agent, e.g. “Bugün Ankara'da hava nasıl?” or “Bugünün güncel haberlerini kaynaklarıyla özetle.” The same web search tool handles weather and news; no separate provider is configured. If the selected model or account rejects web search, Exa is used if enabled. If neither provides usable evidence, the assistant explicitly reports that live facts cannot be verified. Test a normal conversation as well.
 
 For a text-only test, select the new agent in Assist or use the `conversation.process` action with a short prompt. Then test speech via the new pipeline. Check that a subsequent question retains context and the existing assistant still works.
+
+## Generic MCP client
+
+Under the integration's Configure menu, choose **Add MCP server**. Enter a name (use that name in spoken requests), a verified HTTPS Streamable HTTP endpoint, and optionally an existing Bearer access token or API key header. On connection success, select only explicitly trusted **read-only** tools and confirm that classification. Up to 12 servers and 20 approved tools total are supported; select a few tools for lower latency. Re-open **Edit / test MCP server** to discover tools again, update endpoint/authentication, or review permissions; remove a server to erase its stored credentials. A tool whose reviewed schema or description changed is blocked until reviewed again.
+
+Client-side MCP tools are presented as Responses API function namespaces, not hosted MCP connectors. The selected model must support function calling using plan usage. Tool arguments are schema-validated, and at most three approved calls in one round are allowed. The final summarization request cannot call additional tools. MCP results and approved schemas are sent to OpenAI for processing; do not approve tools that disclose confidential data, passwords or tokens. MCP turns are not included in subsequent ordinary cloud chat history. No operations classified as writes are intentionally enabled; administrators must verify that all chosen tools are genuinely read-only (missing annotations do not prove safety).
+
+This release supports HTTPS Streamable HTTP (JSON or SSE responses), no-auth, existing Bearer token and custom API-key header. Legacy GET/SSE transport, OAuth discovery/interactive login/refresh, and write-action approval are not yet implemented. Credentials are stored in a private, access-controlled HA storage file, not encrypted at rest; keep backups private. Do not include secrets in endpoint URLs.
 
 ## Privacy and limitations
 

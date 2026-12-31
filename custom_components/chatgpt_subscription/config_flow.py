@@ -7,9 +7,11 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.helpers.selector import (TextSelector, TextSelectorConfig, TextSelectorType,
+    SelectSelector, SelectSelectorConfig, SelectSelectorMode)
 
-from . import credential_store
+from . import credential_store, mcp_store
+from .mcp import MCPError, MAX_SERVERS, MAX_TOOLS, validate_server, discover, fingerprint
 from .client import Client, exchange, validate_identity
 from .const import DOMAIN
 from .protocol import Attempt, ProtocolError, token_record
@@ -115,13 +117,20 @@ class ChatGPTSubscriptionConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
-    """Local Assist control and optional external search."""
+    """Manage voice settings and private MCP connections."""
 
     async def async_step_init(self, user_input=None):
+        self._store = mcp_store(self.hass, self.config_entry.entry_id)
+        self._servers = (await self._store.async_load() or {}).get("servers", [])
+        return self.async_show_menu(step_id="init", menu_options=[
+            "settings", "mcp_add", "mcp_edit", "mcp_remove"
+        ])
+
+    async def async_step_settings(self, user_input=None):
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            return self.async_create_entry(data={**self.config_entry.options, **user_input})
         return self.async_show_form(
-            step_id="init",
+            step_id="settings",
             data_schema=vol.Schema({
                 vol.Required("local_control", default=self.config_entry.options.get(
                     "local_control", True)): bool,
@@ -129,3 +138,101 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
                     "exa_enabled", False)): bool,
             }),
         )
+
+    async def _finish(self, servers):
+        await self._store.async_save({"servers": servers})
+        return self.async_create_entry(data=dict(self.config_entry.options))
+
+    async def async_step_mcp_add(self, user_input=None):
+        if len(self._servers) >= MAX_SERVERS:
+            return self.async_abort(reason="mcp_limit")
+        self._editing = None
+        return await self.async_step_mcp_server(user_input)
+
+    def _server_selector(self):
+        return vol.Schema({vol.Required("server"): SelectSelector(SelectSelectorConfig(
+            options=[{"value": s["id"], "label": s["name"]} for s in self._servers],
+            mode=SelectSelectorMode.DROPDOWN))})
+
+    async def async_step_mcp_edit(self, user_input=None):
+        if not self._servers:
+            return self.async_abort(reason="mcp_empty")
+        if user_input is not None:
+            self._editing = next((s for s in self._servers if s["id"] == user_input["server"]), None)
+            if self._editing is None:
+                return self.async_abort(reason="mcp_empty")
+            return await self.async_step_mcp_server()
+        return self.async_show_form(step_id="mcp_edit", data_schema=self._server_selector())
+
+    async def async_step_mcp_remove(self, user_input=None):
+        if not self._servers:
+            return self.async_abort(reason="mcp_empty")
+        if user_input is not None:
+            return await self._finish([s for s in self._servers if s["id"] != user_input["server"]])
+        return self.async_show_form(step_id="mcp_remove", data_schema=self._server_selector())
+
+    async def async_step_mcp_server(self, user_input=None):
+        errors = {}
+        old = self._editing or {}
+        if user_input is not None:
+            try:
+                secret = user_input.get("secret", "")
+                if (not secret and old.get("url") == user_input["url"]
+                        and old.get("auth") == user_input["auth"]
+                        and old.get("header", "") == (user_input.get("header", "")
+                                                     if user_input["auth"] == "api_key" else "")):
+                    secret = old.get("secret", "")
+                server = validate_server(user_input["name"], user_input["url"],
+                    user_input["auth"], secret, user_input.get("header", ""))
+                if any(s["name"].casefold() == server["name"].casefold() and
+                       s["id"] != old.get("id") for s in self._servers):
+                    raise MCPError("Duplicate server name")
+                server["id"] = old.get("id") or uuid.uuid4().hex
+                self._discovered = await discover(server)
+                if not self._discovered:
+                    errors["base"] = "mcp_no_tools"
+                else:
+                    self._draft = server
+                    return await self.async_step_mcp_tools()
+            except MCPError:
+                errors["base"] = "mcp_connect"
+            except (ValueError, TypeError, KeyError):
+                errors["base"] = "mcp_connect"
+        values = user_input or old
+        return self.async_show_form(step_id="mcp_server", errors=errors,
+            data_schema=vol.Schema({
+                vol.Required("name", default=values.get("name", "")): str,
+                vol.Required("url", default=values.get("url", "https://")): str,
+                vol.Required("auth", default=values.get("auth", "none")): SelectSelector(
+                    SelectSelectorConfig(options=["none", "bearer", "api_key"],
+                                         translation_key="mcp_auth", mode=SelectSelectorMode.DROPDOWN)),
+                vol.Optional("header", default=values.get("header", "X-API-Key")): str,
+                vol.Optional("secret", default=""): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            }))
+
+    async def async_step_mcp_tools(self, user_input=None):
+        errors = {}
+        old = self._editing or {}
+        others = [s for s in self._servers if s["id"] != self._draft["id"]]
+        remaining = MAX_TOOLS - sum(len(s.get("tools", [])) for s in others)
+        if user_input is not None:
+            chosen = user_input.get("tools", [])
+            if (not user_input.get("read_only") or not chosen or len(chosen) > remaining
+                    or not set(chosen) <= self._discovered.keys()):
+                errors["base"] = "mcp_permissions"
+            else:
+                self._draft["tools"] = [self._discovered[name] for name in chosen]
+                return await self._finish([*others, self._draft])
+        default = [t["name"] for t in old.get("tools", [])
+                   if t["name"] in self._discovered and
+                   fingerprint(t) == fingerprint(self._discovered[t["name"]])]
+        return self.async_show_form(step_id="mcp_tools", errors=errors,
+            description_placeholders={"count": str(len(self._discovered)), "limit": str(max(0, remaining))},
+            data_schema=vol.Schema({
+                vol.Required("tools", default=default): SelectSelector(SelectSelectorConfig(
+                    options=[{"value": name, "label": name + " — " + t["description"][:90]}
+                             for name, t in sorted(self._discovered.items())],
+                    multiple=True, mode=SelectSelectorMode.LIST)),
+                vol.Required("read_only", default=False): bool,
+            }))

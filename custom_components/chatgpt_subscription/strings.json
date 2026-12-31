@@ -37,12 +37,71 @@
   "options": {
     "step": {
       "init": {
+        "title": "Assistant and MCP settings",
+        "menu_options": {
+          "settings": "Assistant settings",
+          "mcp_add": "Add MCP server",
+          "mcp_edit": "Edit / test MCP server",
+          "mcp_remove": "Remove MCP server"
+        }
+      },
+      "settings": {
         "title": "Assistant settings",
         "description": "Local commands use Home Assistant strict intent matching and only Assist-exposed devices. If enabled, only the current live-information query is sent to Exa when OpenAI search cannot be verified. No ChatGPT credentials or chat history are sent. Subject to free rate limits.",
         "data": {
           "exa_enabled": "Enable Exa MCP fallback",
           "local_control": "Process local Home Assistant commands"
         }
+      },
+      "mcp_server": {
+        "title": "MCP connection",
+        "description": "HTTPS Streamable HTTP endpoint. Credentials are sent only to this server. Leave the credential empty to retain it when editing the same endpoint.",
+        "data": {
+          "name": "Server name",
+          "url": "MCP HTTPS URL",
+          "auth": "Authentication",
+          "header": "API key header",
+          "secret": "Token / API key"
+        }
+      },
+      "mcp_tools": {
+        "title": "MCP tool permissions",
+        "description": "Connection succeeded. Found {count} eligible tools. Select at most {limit}. Approve only trusted, read-only tools; their results are shared with the ChatGPT model.",
+        "data": {
+          "tools": "Approved tools",
+          "read_only": "I confirm selected tools are read-only"
+        }
+      },
+      "mcp_edit": {
+        "title": "Edit MCP server",
+        "data": {
+          "server": "Server"
+        }
+      },
+      "mcp_remove": {
+        "title": "Remove MCP server",
+        "description": "The selected server and its stored credentials will be removed.",
+        "data": {
+          "server": "Server"
+        }
+      }
+    },
+    "error": {
+      "mcp_connect": "Connection failed. Check the HTTPS endpoint and authentication.",
+      "mcp_no_tools": "No eligible read-only tools found.",
+      "mcp_permissions": "Select tools within the limit and confirm read-only permission."
+    },
+    "abort": {
+      "mcp_empty": "No MCP servers configured.",
+      "mcp_limit": "MCP server limit reached."
+    }
+  },
+  "selector": {
+    "mcp_auth": {
+      "options": {
+        "none": "No authentication",
+        "bearer": "Bearer token",
+        "api_key": "API key"
       }
     }
   }
