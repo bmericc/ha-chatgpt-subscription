@@ -96,7 +96,7 @@ async def discover_oauth(endpoint, trusted_issuer=""):
     async with oauth_session() as session:
         async with session.post(endpoint, json={"jsonrpc":"2.0","id":1,"method":"initialize",
             "params":{"protocolVersion":"2025-11-25","capabilities":{},
-                      "clientInfo":{"name":"ha-chatgpt-subscription","version":"0.5.2"}}},
+                      "clientInfo":{"name":"ha-chatgpt-subscription","version":"0.5.3"}}},
             headers={"Accept":"application/json, text/event-stream"}, allow_redirects=False,
             timeout=TIMEOUT) as response:
             if response.status != 401:

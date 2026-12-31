@@ -50,6 +50,19 @@ class ConfigTests(unittest.TestCase):
             self.assertFalse(m.read_only_permitted(reviewed, bad))
         self.assertFalse(m.model_tools([{**s, "tools": [unmarked]}])[1])
 
+    def test_turkish_voice_routes(self):
+        s = server()
+        other = {**s, "id":"other", "name":"Content Manager", "tools":[]}
+        for utterance in ("Sunucularımın durumunu kontrol et.",
+                          "Kokpet izininden sunuculara ulaşabiliyor musun?",
+                          "Kokpit sunucuların sağlık durumunu söyle",
+                          "Cockpit MCP fleet health"):
+            self.assertEqual(m.route_mcp(utterance, [s, other]), ([s], True, True))
+        self.assertEqual(m.route_mcp("serverev sunucusunun durumunu söyle", [s, other]), ([s], True, False))
+        self.assertEqual(m.route_mcp("Content Manager yazılarımı getir", [s, other]), ([other], True, False))
+        self.assertEqual(m.route_mcp("Bugün Ankara hava nasıl?", [s, other]), ([s, other], False, False))
+        self.assertEqual(m.route_mcp("Sunucuları yeniden başlat ve durumunu söyle", [s, other]), ([s], True, False))
+
     def test_schema_and_tool_names(self):
         s = server()
         tools, registry = m.model_tools([s])
@@ -116,11 +129,39 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
         client=NS(respond_stream=AsyncMock(side_effect=[first,last]))
         return s,client
 
+    async def test_fleet_direct_call_and_summary(self):
+        s = server()
+        client = NS(respond_stream=AsyncMock(return_value=NS(output=[], result=lambda: "fleet verified")))
+        prepare = AsyncMock(return_value=s)
+        with patch.object(m, "execute", AsyncMock(return_value="healthy")) as run:
+            self.assertEqual(await m.answer_with_mcp(client,"model",[],[s],"prompt",
+                explicit=True,prepare_server=prepare,fleet=True),"fleet verified")
+        prepare.assert_awaited_once_with(s,s["tools"][0])
+        run.assert_awaited_once_with(s,s["tools"][0],{})
+        client.respond_stream.assert_awaited_once()
+        self.assertIn("healthy", json.dumps(client.respond_stream.await_args.args[1]))
+        self.assertNotIn("tools", client.respond_stream.await_args.kwargs)
+
+    async def test_fleet_missing_or_unapproved_fails_closed(self):
+        s = server()
+        client = NS(respond_stream=AsyncMock())
+        with patch.object(m, "execute", AsyncMock()) as run:
+            for invalid in ({**s,"tools":[]},
+                            {**s,"tools":[{**s["tools"][0],"read_only_hint":False}]},
+                            {**s,"tools":[{**s["tools"][0],"name":"server_info"}]}):
+                with self.assertRaises(m.MCPFleetUnavailable):
+                    await m.answer_with_mcp(client,"model",[],[invalid],"prompt",explicit=True,fleet=True)
+            with self.assertRaises(m.MCPFleetUnavailable):
+                await m.answer_with_mcp(client,"model",[],[s,{**s,"id":"other"}],"prompt",explicit=True,fleet=True)
+        run.assert_not_awaited()
+        client.respond_stream.assert_not_awaited()
+
     async def test_tool_round(self):
         s,client=self.setup_streams()
         with patch.object(m,"execute",AsyncMock(return_value="healthy")) as run:
             self.assertEqual(await m.answer_with_mcp(client,"model",[],[s],"prompt",True),"health verified")
             run.assert_awaited_once_with(s,s["tools"][0],{})
+        self.assertEqual(client.respond_stream.await_args_list[0].kwargs["tool_choice"],"required")
         last=client.respond_stream.await_args
         self.assertEqual(last.kwargs["tool_choice"],"none")
         self.assertIn("healthy",json.dumps(last.args[1]))

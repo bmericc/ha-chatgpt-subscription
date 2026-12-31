@@ -2,7 +2,7 @@
 
 Experimental independent HACS custom integration for the official Sign in with ChatGPT plan-usage flow. This is not an official Home Assistant or OpenAI integration.
 
-**0.5.2 development preview:** v0.5.2 adds mandatory MCP read-only policies, fail-closed legacy settings, 30-minute local OAuth authorization and fresh-link retry. v0.5.1 adds OAuth authorization, dynamic registration, PKCE and refresh for MCP servers. v0.5.0 adds a configurable, client-side multi-server MCP connector. v0.4.0 adds native local Assist intent routing. v0.1.0 was tested with Home Assistant 2026.12.4 and an authenticated ChatGPT plan for Turkish text conversation. v0.2.0 added hosted web search, whose live search tests were unsuccessful on the tested account. v0.3.0 adds optional Exa MCP fallback. Back up before upgrading.
+**0.5.3 development preview:** v0.5.3 routes Turkish server-status voice queries (including Kokpit/Kokpet recognition variants) to the configured Cockpit MCP, and executes approved fleet_health directly for fleet-wide status. v0.5.2 adds mandatory MCP read-only policies, fail-closed legacy settings, 30-minute local OAuth authorization and fresh-link retry. v0.5.1 adds OAuth authorization, dynamic registration, PKCE and refresh for MCP servers. v0.5.0 adds a configurable, client-side multi-server MCP connector. v0.4.0 adds native local Assist intent routing. v0.1.0 was tested with Home Assistant 2026.12.4 and an authenticated ChatGPT plan for Turkish text conversation. v0.2.0 added hosted web search, whose live search tests were unsuccessful on the tested account. v0.3.0 adds optional Exa MCP fallback. Back up before upgrading.
 
 ## Features
 
@@ -32,7 +32,7 @@ Requires Home Assistant 2026.12 or newer (target, not verified minimum). Back up
 
 ### Upgrade from earlier versions
 
-Back up, replace only the integration directory with the v0.5.2 release, validate configuration and restart HA. Existing OAuth credentials, conversation agent and Assist profiles are retained; do not remove the existing config entry. No new scope or separately billed API key is required by this implementation.
+Back up, replace only the integration directory with the v0.5.3 release, validate configuration and restart HA. Existing OAuth credentials, conversation agent and Assist profiles are retained; do not remove the existing config entry. No new scope or separately billed API key is required by this implementation.
 
 **Local Home Assistant commands** is enabled by default. Manage entity exposure in Settings → Voice assistants → Expose; native commands use the original Assist context and language. A recognized local response (including errors) is returned unchanged. Local commands and responses are excluded from subsequent cloud chat history. Unmatched requests continue to ChatGPT; this does not let the model call arbitrary services or translate unsupported phrasing into device actions. Local STT/TTS must be configured separately for offline voice.
 
@@ -43,6 +43,8 @@ Ask the new agent, e.g. “Bugün Ankara'da hava nasıl?” or “Bugünün gün
 For a text-only test, select the new agent in Assist or use the `conversation.process` action with a short prompt. Then test speech via the new pipeline. Check that a subsequent question retains context and the existing assistant still works.
 
 ## Generic MCP client
+
+**Fleet status (v0.5.3):** Edit the Cockpit MCP connection and explicitly approve `fleet_health` if its live annotations match the configured read-only policy. A request such as “Sunucularımın durumunu kontrol et” routes directly to the unique approved, parameterless fleet_health tool, then summarizes actual results. A missing or unapproved tool fails closed; no automatic permission grant or public search fallback. Named and recognized Cockpit status requests require a tool call. Ordinary conversation remains optional-tool routing.
 
 **Shared/public voice assistants:** MCP access is always read-only. Strict mode (default) only permits tools with explicit `readOnlyHint: true`; reviewed mode additionally permits unannotated tools after explicit administrator review. Tools declaring writes or destructive behavior, and recognized mutation/command/secret-retrieval names, are denied. Each tool must be individually allowed; policy and approved fingerprints are checked before execution and after live discovery. Previously saved servers are blocked until edited and approved again. MCP annotations and tool-name filtering are defense in depth, not a substitute for provider-side read-only credentials and data access controls. Use a dedicated least-privilege provider account and do not approve tools returning confidential data. Anyone within microphone range may access approved information; this is not voice authentication. Local Home Assistant controls are independent of this policy.
 
