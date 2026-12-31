@@ -1,0 +1,33 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Continue with ChatGPT",
+        "description": "Use your current ChatGPT plan for eligible AI requests. Your prompts are sent to OpenAI. This integration does not access existing ChatGPT chats or memories. Start the local login helper before opening the authorization link."
+      },
+      "callback": {
+        "title": "Authorize your ChatGPT account",
+        "description": "Run the repository's tools/login_helper.py on the computer with your browser. Paste [this authorization URL]({authorization_url}) into the helper when prompted. Sign in and approve plan usage. Copy the callback URL from the helper directly into this form. Never share it with anyone.",
+        "data": {"callback_url": "One-time callback URL"}
+      },
+      "model": {
+        "title": "Choose an available model",
+        "description": "Only models advertised by your account are listed. A short test request checks access before saving.",
+        "data": {"model": "Model"}
+      },
+      "reauth_confirm": {
+        "title": "Reconnect ChatGPT",
+        "description": "Authorize the same ChatGPT account again."
+      }
+    },
+    "error": {
+      "invalid_model": "Choose a model from the available catalog.",
+      "cannot_connect": "Test request failed. Check your plan and model availability."
+    },
+    "abort": {
+      "authorization_failed": "Authorization failed or expired. Start a new sign-in; do not reuse a callback URL.",
+      "already_configured": "This registration is already configured.",
+      "reauth_successful": "ChatGPT reconnected."
+    }
+  }
+}

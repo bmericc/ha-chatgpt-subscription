@@ -1,0 +1,12 @@
+{
+  "config": {
+    "step": {
+      "user": {"title":"ChatGPT ile devam et","description":"Mevcut ChatGPT planınızla uygun modellere erişin. İstekler OpenAI'ye gönderilir. Mevcut ChatGPT sohbetlerine ve hafızasına erişilmez. Yetkilendirme bağlantısını açmadan önce yerel giriş yardımcısını çalıştırın."},
+      "callback": {"title":"ChatGPT hesabını yetkilendir","description":"Depodaki tools/login_helper.py dosyasını tarayıcınızın bulunduğu bilgisayarda çalıştırın. Yardımcının istediği anda [bu yetkilendirme bağlantısını]({authorization_url}) kopyalayıp yapıştırın. Giriş ve izin işleminden sonra yardımcıdaki dönüş adresini doğrudan bu forma yapıştırın. Başkalarıyla paylaşmayın.","data":{"callback_url":"Tek kullanımlık dönüş adresi"}},
+      "model": {"title":"Model seçin","description":"Hesabınızın sunduğu modeller listelenir. Kısa bir test isteği ile erişim doğrulanır.","data":{"model":"Model"}},
+      "reauth_confirm":{"title":"ChatGPT bağlantısını yenile","description":"Aynı ChatGPT hesabını tekrar yetkilendirin."}
+    },
+    "error":{"invalid_model":"Listeden model seçin.","cannot_connect":"Test isteği başarısız. Planınızı ve model erişimini kontrol edin."},
+    "abort":{"authorization_failed":"Yetkilendirme başarısız veya süresi doldu. Yeni giriş başlatın; dönüş adresini tekrar kullanmayın.","already_configured":"Bu kayıt zaten yapılandırılmış.","reauth_successful":"ChatGPT tekrar bağlandı."}
+  }
+}

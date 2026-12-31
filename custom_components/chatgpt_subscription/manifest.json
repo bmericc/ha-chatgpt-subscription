@@ -1,0 +1,13 @@
+{
+  "domain": "chatgpt_subscription",
+  "name": "ChatGPT Subscription",
+  "codeowners": ["@bmericc"],
+  "config_flow": true,
+  "dependencies": ["conversation"],
+  "documentation": "https://github.com/bmericc/ha-chatgpt-subscription",
+  "issue_tracker": "https://github.com/bmericc/ha-chatgpt-subscription/issues",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "requirements": [],
+  "version": "0.1.0"
+}

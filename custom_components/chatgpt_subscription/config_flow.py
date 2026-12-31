@@ -1,0 +1,108 @@
+"""Config and reauthentication flows for official plan OAuth."""
+import uuid
+
+import aiohttp
+import voluptuous as vol
+from homeassistant import config_entries
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+
+from . import credential_store
+from .client import Client, exchange, validate_identity
+from .const import DOMAIN
+from .protocol import Attempt, ProtocolError, token_record
+
+
+class ChatGPTSubscriptionConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+    VERSION = 1
+
+    async def async_step_user(self, user_input=None):
+        if user_input is None:
+            return self.async_show_form(step_id="user", data_schema=vol.Schema({}))
+        return await self._start()
+
+    async def _start(self, entry=None):
+        self._entry = entry
+        host_store = Store(self.hass, 1, DOMAIN + ".host", private=True, atomic_writes=True)
+        host = await host_store.async_load()
+        if not host:
+            host = {"host_id": uuid.uuid4().urn}
+            await host_store.async_save(host)
+        self._host_id = host["host_id"]
+        self._attempt = Attempt.new(entry.data["client_id"]) if entry else Attempt.new()
+        self._url = self._attempt.url(self._host_id)
+        return await self.async_step_callback()
+
+    async def async_step_callback(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            try:
+                client_id, parameters = self._attempt.callback(user_input["callback_url"])
+                session = async_get_clientsession(self.hass)
+                payload = await exchange(session, parameters)
+                identity = await validate_identity(session, payload, client_id, self._attempt.nonce)
+                credentials = {**identity, **token_record(payload), "client_id": client_id,
+                               "ext_agent_host_id": self._host_id}
+                if self._entry:
+                    old = await credential_store(self.hass, client_id).async_load()
+                    if old and old["subject"] != credentials["subject"]:
+                        raise ProtocolError("Account does not match the existing registration")
+                    if self._entry.data.get("subject") != credentials["subject"]:
+                        raise ProtocolError("Account does not match the existing registration")
+                else:
+                    await self.async_set_unique_id(client_id)
+                    self._abort_if_unique_id_configured()
+                async def no_save(_):
+                    pass
+                self._client = Client(session, credentials, no_save)
+                self._models = await self._client.models()
+                if not self._models:
+                    raise ProtocolError("No available models")
+                return await self.async_step_model()
+            except (ProtocolError, aiohttp.ClientError, TimeoutError, ValueError, KeyError):
+                # Codes are single-use. Restarting uses a newly generated state and PKCE.
+                return self.async_abort(reason="authorization_failed")
+        return self.async_show_form(
+            step_id="callback", errors=errors,
+            data_schema=vol.Schema({vol.Required("callback_url"): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.PASSWORD))}),
+            description_placeholders={"authorization_url": self._url},
+        )
+
+    async def async_step_model(self, user_input=None):
+        errors = {}
+        if user_input:
+            model = user_input["model"]
+            if model not in self._models:
+                errors["base"] = "invalid_model"
+            else:
+                try:
+                    # Verify model entitlement with a minimal real inference before saving.
+                    await self._client.respond(model, [{"role": "user", "content": "Reply with OK."}],
+                                               "Reply with one short word.")
+                except (ProtocolError, aiohttp.ClientError, TimeoutError, ValueError):
+                    errors["base"] = "cannot_connect"
+                else:
+                    c = self._client.credentials
+                    store = credential_store(self.hass, c["client_id"])
+                    await store.async_save(c)
+                    data = {"client_id": c["client_id"], "subject": c["subject"],
+                            "model": model}
+                    if self._entry:
+                        return self.async_update_reload_and_abort(self._entry, data_updates=data)
+                    return self.async_create_entry(
+                        title="ChatGPT Subscription" + (" — " + c["email"] if c["email"] else ""),
+                        data=data)
+        return self.async_show_form(
+            step_id="model", errors=errors,
+            data_schema=vol.Schema({vol.Required("model"): vol.In(self._models)}),
+        )
+
+    async def async_step_reauth(self, entry_data):
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input=None):
+        if user_input is not None:
+            return await self._start(self._get_reauth_entry())
+        return self.async_show_form(step_id="reauth_confirm", data_schema=vol.Schema({}))
