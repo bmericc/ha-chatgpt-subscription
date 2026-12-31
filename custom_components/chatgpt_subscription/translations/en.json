@@ -37,10 +37,11 @@
   "options": {
     "step": {
       "init": {
-        "title": "Web search settings",
-        "description": "If enabled, only the current live-information query is sent to Exa when OpenAI search cannot be verified. No ChatGPT credentials or chat history are sent. Subject to free rate limits.",
+        "title": "Assistant settings",
+        "description": "Local commands use Home Assistant strict intent matching and only Assist-exposed devices. If enabled, only the current live-information query is sent to Exa when OpenAI search cannot be verified. No ChatGPT credentials or chat history are sent. Subject to free rate limits.",
         "data": {
-          "exa_enabled": "Enable Exa MCP fallback"
+          "exa_enabled": "Enable Exa MCP fallback",
+          "local_control": "Process local Home Assistant commands"
         }
       }
     }

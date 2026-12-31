@@ -115,7 +115,7 @@ class ChatGPTSubscriptionConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
-    """Explicit opt-in for third-party search."""
+    """Local Assist control and optional external search."""
 
     async def async_step_init(self, user_input=None):
         if user_input is not None:
@@ -123,6 +123,8 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema({
+                vol.Required("local_control", default=self.config_entry.options.get(
+                    "local_control", True)): bool,
                 vol.Required("exa_enabled", default=self.config_entry.options.get(
                     "exa_enabled", False)): bool,
             }),

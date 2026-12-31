@@ -2,7 +2,7 @@
 
 Experimental independent HACS custom integration for the official Sign in with ChatGPT plan-usage flow. This is not an official Home Assistant or OpenAI integration.
 
-**0.3.0 development preview:** v0.1.0 was tested with Home Assistant 2026.12.4 and an authenticated ChatGPT plan for Turkish text conversation. v0.2.0 added hosted web search, whose live search tests were unsuccessful on the tested account. v0.3.0 adds optional Exa MCP fallback. Back up before upgrading.
+**0.4.0 development preview:** v0.4.0 adds native local Assist intent routing. v0.1.0 was tested with Home Assistant 2026.12.4 and an authenticated ChatGPT plan for Turkish text conversation. v0.2.0 added hosted web search, whose live search tests were unsuccessful on the tested account. v0.3.0 adds optional Exa MCP fallback. Back up before upgrading.
 
 ## Features
 
@@ -16,7 +16,7 @@ Experimental independent HACS custom integration for the official Sign in with C
 - Hosted OpenAI Web Search for current news, weather, and other fresh information. Explicit Turkish/English freshness cues require a completed search and source citations; regular chat can use automatic search.
 - Optional read-only Exa MCP fallback (disabled by default). No Exa API key is needed for the hosted keyless service within its rate limits.
 - Source links are retained in text responses, with short spoken source attribution where possible. The HA speech engine may pronounce links.
-- No Home Assistant device-control tools from the model.
+- Local strict Assist intent handling for exposed devices, enabled by default and configurable. Recognized commands need no cloud inference; unsupported commands fall through to chat. No model-controlled service calls.
 
 ## Installation (development testing only)
 
@@ -30,9 +30,11 @@ Requires Home Assistant 2026.12 or newer (target, not verified minimum). Back up
 6. Choose an available model and complete the setup. A short inference request verifies access.
 7. Create a separate Assist pipeline using the new ChatGPT Subscription conversation agent, with your existing Turkish STT and TTS. Assign it to a compatible voice satellite or a second assistant on your device. Keep your existing pipeline unchanged.
 
-### Upgrade from v0.1.0 or v0.2.0
+### Upgrade from earlier versions
 
-Back up, replace only the integration directory with the v0.3.0 release, validate configuration and restart HA. Existing OAuth credentials, conversation agent and Assist profiles are retained; do not remove the existing config entry. No new scope or separately billed API key is required by this implementation.
+Back up, replace only the integration directory with the v0.4.0 release, validate configuration and restart HA. Existing OAuth credentials, conversation agent and Assist profiles are retained; do not remove the existing config entry. No new scope or separately billed API key is required by this implementation.
+
+**Local Home Assistant commands** is enabled by default. Manage entity exposure in Settings → Voice assistants → Expose; native commands use the original Assist context and language. A recognized local response (including errors) is returned unchanged. Local commands and responses are excluded from subsequent cloud chat history. Unmatched requests continue to ChatGPT; this does not let the model call arbitrary services or translate unsupported phrasing into device actions. Local STT/TTS must be configured separately for offline voice.
 
 Enable **Exa MCP fallback** under the integration's Configure options if you consent to sending the current live search query and date to Exa. OpenAI search is attempted first. Only the latest explicit live-information query is shared, never OAuth credentials or chat history; search is read-only and keyless, subject to Exa's limits. When enabled, Exa results are supplied to the selected ChatGPT model as untrusted evidence, and actual source links are appended.
 

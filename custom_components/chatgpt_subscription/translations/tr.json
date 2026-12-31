@@ -37,10 +37,11 @@
   "options": {
     "step": {
       "init": {
-        "title": "Web arama ayarları",
-        "description": "Exa etkinleştirilirse, OpenAI canlı araması doğrulanamadığında yalnızca güncel bilgi sorgunuz Exa'ya gönderilir. ChatGPT kimlik bilgileri veya sohbet geçmişi gönderilmez. Ücretsiz kullanım sınırlarına tabidir.",
+        "title": "Asistan ayarları",
+        "description": "Yerel komutlar yalnızca Assist’e açılmış cihazlarda Home Assistant tarafından işlenir. Exa etkinleştirilirse, OpenAI canlı araması doğrulanamadığında yalnızca güncel bilgi sorgunuz Exa'ya gönderilir. ChatGPT kimlik bilgileri veya sohbet geçmişi gönderilmez. Ücretsiz kullanım sınırlarına tabidir.",
         "data": {
-          "exa_enabled": "Exa MCP yedek araması"
+          "exa_enabled": "Exa MCP yedek araması",
+          "local_control": "Yerel Home Assistant komutları"
         }
       }
     }

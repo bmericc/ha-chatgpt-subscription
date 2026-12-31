@@ -13,5 +13,5 @@ REQUIRED_SCOPES = {"offline_access", "resource.invoke", "chatgpt.tokens.use.dire
 DEFAULT_PROMPT = (
     "You are a helpful voice assistant. Answer in the language of the user. "
     "Use concise natural spoken sentences, without Markdown. "
-    "You cannot control Home Assistant devices in this version."
+    "Local Home Assistant commands are handled separately. You have no device-control tools; never claim to have changed a device or read its state."
 )

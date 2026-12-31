@@ -7,6 +7,7 @@ from homeassistant.util import dt as dt_util
 
 from .client import ReauthRequired
 from .const import DEFAULT_PROMPT
+from .local import local_response, cloud_history
 from .protocol import ProtocolError, SearchUnavailable, requires_web_search
 from .exa import search_exa, grounded_messages, with_verified_sources
 
@@ -24,27 +25,35 @@ class ChatGPTSubscriptionAgent(conversation.ConversationEntity):
         self._attr_unique_id = entry.entry_id
 
     @property
+    def supported_features(self):
+        return (conversation.ConversationEntityFeature.CONTROL
+                if self.entry.options.get("local_control", True) else 0)
+
+    @property
     def supported_languages(self):
         return MATCH_ALL
 
     async def _async_handle_message(self, user_input, chat_log):
         """Use HA's session chat log; never use OpenAI persistent conversation storage."""
-        messages = []
-        # Only text from the current agent's chat session is sent.
-        for item in chat_log.content:
-            role = getattr(item, "role", None)
-            content = getattr(item, "content", None)
-            if role in ("user", "assistant") and isinstance(content, str) and content:
-                if role == "assistant" and getattr(item, "agent_id", None) != user_input.agent_id:
-                    continue
-                messages.append({"role": role, "content": content})
-        if not messages or messages[-1]["role"] != "user":
-            messages.append({"role": "user", "content": user_input.text})
-        # Restrict context to a recent window for predictable voice latency.
-        messages = messages[-20:]
-        if messages[0]["role"] == "assistant":
-            messages.pop(0)
         language = user_input.language or self.hass.config.language
+        if self.entry.options.get("local_control", True):
+            try:
+                local = await local_response(self.hass, user_input, chat_log, conversation)
+            except Exception:
+                # An intent may already have acted. Never retry it or send it to the cloud.
+                local = intent.IntentResponse(language=language)
+                local.async_set_error(
+                    intent.IntentResponseErrorCode.FAILED_TO_HANDLE,
+                    "Yerel komut işlenemedi." if language.startswith("tr")
+                    else "The local command could not be processed.")
+            if local is not None:
+                speech = local.speech.get("plain", {}).get("speech", "")
+                chat_log.async_add_assistant_content_without_tools(
+                    conversation.AssistantContent(
+                        agent_id=conversation.HOME_ASSISTANT_AGENT, content=speech))
+                return conversation.ConversationResult(
+                    response=local, conversation_id=chat_log.conversation_id)
+        messages = cloud_history(chat_log.content, user_input)
         current = requires_web_search(user_input.text)
         instructions = (
             DEFAULT_PROMPT + f" Local date and time: {dt_util.now().isoformat()}. "
