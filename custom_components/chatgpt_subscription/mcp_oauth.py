@@ -6,6 +6,7 @@ import hmac
 import json
 import re
 import secrets
+import socket
 import time
 from urllib.parse import urlsplit, urlencode
 
@@ -14,6 +15,7 @@ import aiohttp
 from .mcp import MCPError
 
 TIMEOUT = aiohttp.ClientTimeout(total=15)
+OAUTH_FLOW_TTL = 1800
 MAX_JSON = 128_000
 CALLBACK_PATH = "/api/chatgpt_subscription/mcp_oauth/callback"
 
@@ -74,7 +76,8 @@ async def read_json(response):
 
 
 def oauth_session():
-    return aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar(), trust_env=False)
+    return aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar(), trust_env=False,
+                                 connector=aiohttp.TCPConnector(family=socket.AF_INET))
 
 
 async def get_doc(session, url):
@@ -93,7 +96,7 @@ async def discover_oauth(endpoint, trusted_issuer=""):
     async with oauth_session() as session:
         async with session.post(endpoint, json={"jsonrpc":"2.0","id":1,"method":"initialize",
             "params":{"protocolVersion":"2025-11-25","capabilities":{},
-                      "clientInfo":{"name":"ha-chatgpt-subscription","version":"0.5.1"}}},
+                      "clientInfo":{"name":"ha-chatgpt-subscription","version":"0.5.2"}}},
             headers={"Accept":"application/json, text/event-stream"}, allow_redirects=False,
             timeout=TIMEOUT) as response:
             if response.status != 401:
@@ -208,7 +211,7 @@ def new_attempt(meta, client, redirect_uri):
 
 
 def valid_callback(attempt, data):
-    return (time.monotonic()-attempt["created"] <= 600
+    return (time.monotonic()-attempt["created"] <= OAUTH_FLOW_TTL
             and isinstance(data.get("state"),str)
             and hmac.compare_digest(data["state"],attempt["state"])
             and isinstance(data.get("code"),str) and 0 < len(data["code"]) <= 8192

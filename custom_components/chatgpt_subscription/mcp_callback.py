@@ -3,7 +3,7 @@ import time
 from aiohttp import web
 from homeassistant.components.http import HomeAssistantView, KEY_HASS
 
-from .mcp_oauth import CALLBACK_PATH
+from .mcp_oauth import CALLBACK_PATH, OAUTH_FLOW_TTL
 
 PENDING_KEY = "chatgpt_subscription_mcp_oauth_pending"
 VIEW_KEY = "chatgpt_subscription_mcp_oauth_view"
@@ -16,7 +16,7 @@ def register_pending(hass, attempt, flow_id):
             del pending[state]
     if len(pending) >= 50:
         raise ValueError("Too many pending OAuth flows")
-    pending[attempt["state"]] = {"flow":flow_id,"expires":time.monotonic()+600}
+    pending[attempt["state"]] = {"flow":flow_id,"expires":attempt["created"]+OAUTH_FLOW_TTL}
 
 
 def setup_callback(hass):
@@ -41,10 +41,11 @@ class MCPOAuthCallbackView(HomeAssistantView):
         hass = request.app[KEY_HASS]
         pending = hass.data.setdefault(PENDING_KEY,{})
         record = pending.pop(state,None)
-        if not record or record["expires"] < time.monotonic():
-            return web.Response(status=400,text="OAuth request expired or invalid.",headers=headers)
+        if not record:
+            return web.Response(status=400,text="OAuth request expired or invalid. Reopen the setup.",headers=headers)
+        expired = record["expires"] < time.monotonic()
         code = query.get("code","")
-        data = {"state":state,"code":code,"error":bool(query.get("error")),"iss":query.get("iss")}
+        data = {"state":state,"code":"" if expired else code,"error":bool(query.get("error")) or expired,"iss":query.get("iss")}
         if len(code) > 8192:
             return web.Response(status=400,text="Invalid OAuth callback.",headers=headers)
         try:

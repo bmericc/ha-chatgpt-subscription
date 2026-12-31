@@ -44,7 +44,7 @@ class OAuthTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("client-secret",attempt["url"])
         self.assertTrue(m.valid_callback(attempt,{"state":attempt["state"],"code":"abc"}))
         self.assertFalse(m.valid_callback(attempt,{"state":"wrong","code":"abc"}))
-        self.assertFalse(m.valid_callback({**attempt,"created":time.monotonic()-601},{"state":attempt["state"],"code":"abc"}))
+        self.assertFalse(m.valid_callback({**attempt,"created":time.monotonic()-1801},{"state":attempt["state"],"code":"abc"}))
 
     def test_endpoint_validation(self):
         self.assertEqual(m.well_known(BASE+"/tenant","oauth-authorization-server"),

@@ -55,21 +55,22 @@
       },
       "mcp_server": {
         "title": "MCP connection",
-        "description": "HTTPS Streamable HTTP endpoint. Credentials are sent only to this server. Leave the credential empty to retain it when editing the same endpoint.",
+        "description": "HTTPS Streamable HTTP endpoint. Credentials are sent only to this server. Leave the credential empty to retain it when editing the same endpoint. Write operations are disabled. For shared spaces, approve only tools that return necessary, shareable data.",
         "data": {
           "name": "Server name",
           "url": "MCP HTTPS URL",
           "auth": "Authentication",
           "header": "API key header",
-          "secret": "Token / API key"
+          "secret": "Token / API key",
+          "read_only_policy": "Read-only access"
         }
       },
       "mcp_tools": {
         "title": "MCP tool permissions",
-        "description": "Connection succeeded. Found {count} eligible tools. Select at most {limit}. Approve only trusted, read-only tools; their results are shared with the ChatGPT model.",
+        "description": "Connection succeeded. Found {count} eligible tools. Select at most {limit}. Approve only trusted, read-only tools; their results are shared with the ChatGPT model. Restrict the provider account to read-only permissions too; tool annotations are not a security guarantee.",
         "data": {
           "tools": "Approved tools",
-          "read_only": "I confirm selected tools are read-only"
+          "read_only": "I verify the selected tools are genuinely read-only and their results safe to share"
         }
       },
       "mcp_edit": {
@@ -98,11 +99,15 @@
       "mcp_oauth": {
         "title": "Sign in to MCP account",
         "description": "Authorize in the new browser window and return to Home Assistant."
+      },
+      "mcp_oauth_retry": {
+        "title": "Retry OAuth sign-in",
+        "description": "Sign-in may have expired or been rejected. Submit to create a fresh authorization link; do not reuse the previous link."
       }
     },
     "error": {
       "mcp_connect": "Connection failed. Check the HTTPS endpoint and authentication.",
-      "mcp_no_tools": "No eligible read-only tools found.",
+      "mcp_no_tools": "No eligible read-only tools. Check server annotations and permissions.",
       "mcp_permissions": "Select tools within the limit and confirm read-only permission.",
       "mcp_oauth_discovery": "OAuth discovery or registration failed. Check HTTPS callback, provider and PKCE support."
     },
@@ -110,7 +115,7 @@
       "mcp_empty": "No MCP servers configured.",
       "mcp_limit": "MCP server limit reached.",
       "mcp_oauth_failed": "OAuth sign-in failed or expired. Reconnect the server.",
-      "mcp_no_tools_oauth": "Authorization succeeded but no eligible read-only tools were found."
+      "mcp_no_tools_oauth": "Sign-in succeeded, but no eligible read-only tools were found. Check server annotations; consider reviewed mode only for trusted, genuinely read-only tools."
     }
   },
   "selector": {
@@ -120,6 +125,12 @@
         "bearer": "Bearer token",
         "api_key": "API key",
         "oauth": "OAuth 2.0 (browser sign-in)"
+      }
+    },
+    "mcp_read_only": {
+      "options": {
+        "strict": "Required — explicitly read-only tools only",
+        "reviewed": "Required — include unannotated tools after administrator review"
       }
     }
   }

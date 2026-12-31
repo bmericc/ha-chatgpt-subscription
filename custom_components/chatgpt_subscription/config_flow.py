@@ -12,7 +12,7 @@ from homeassistant.helpers.selector import (TextSelector, TextSelectorConfig, Te
     SelectSelector, SelectSelectorConfig, SelectSelectorMode)
 
 from . import credential_store, mcp_store, mcp_lock
-from .mcp import MCPError, MAX_SERVERS, MAX_TOOLS, validate_server, discover, fingerprint
+from .mcp import MCPError, MAX_SERVERS, MAX_TOOLS, validate_server, discover, fingerprint, READ_ONLY_POLICIES, read_only_permitted
 from .mcp_oauth import (CALLBACK_PATH, https_url, discover_oauth, register_client,
     new_attempt, exchange_code, valid_callback)
 from .mcp_callback import register_pending
@@ -203,7 +203,11 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
                 if any(s["name"].casefold() == server["name"].casefold() and
                        s["id"] != old.get("id") for s in self._servers):
                     raise MCPError("Duplicate server name")
-                server["id"] = old.get("id") or uuid.uuid4().hex
+                policy = user_input.get("read_only_policy")
+                if policy not in READ_ONLY_POLICIES:
+                    raise MCPError("Read-only policy is required")
+                server.update({"id":old.get("id") or uuid.uuid4().hex,
+                              "read_only":True,"read_only_policy":policy})
                 if server["auth"] == "oauth":
                     self._draft = server
                     return await self.async_step_mcp_oauth_config()
@@ -225,6 +229,9 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
                 vol.Required("auth", default=values.get("auth", "oauth")): SelectSelector(
                     SelectSelectorConfig(options=["oauth", "none", "bearer", "api_key"],
                                          translation_key="mcp_auth", mode=SelectSelectorMode.DROPDOWN)),
+                vol.Required("read_only_policy", default=values.get("read_only_policy","strict")): SelectSelector(
+                    SelectSelectorConfig(options=["strict","reviewed"],translation_key="mcp_read_only",
+                                         mode=SelectSelectorMode.DROPDOWN)),
                 vol.Optional("header", default=values.get("header", "X-API-Key")): str,
                 vol.Optional("secret", default=""): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.PASSWORD)),
@@ -246,9 +253,8 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
                 self._oauth_meta = await discover_oauth(self._draft["url"], user_input.get("trusted_issuer",""))
                 self._oauth_client = await register_client(self._oauth_meta, redirect,
                     user_input.get("client_id",""), user_input.get("client_secret",""))
-                self._oauth_attempt = new_attempt(self._oauth_meta, self._oauth_client, redirect)
-                register_pending(self.hass, self._oauth_attempt, self.flow_id)
-                return await self.async_step_mcp_oauth()
+                self._oauth_redirect = redirect
+                return await self._start_mcp_oauth_attempt()
             except (MCPError, aiohttp.ClientError, TimeoutError, ValueError, TypeError, KeyError):
                 errors["base"] = "mcp_oauth_discovery"
         values = user_input or {}
@@ -260,6 +266,19 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
                 vol.Optional("client_secret",default=""): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.PASSWORD)),
             }))
+
+    async def _start_mcp_oauth_attempt(self):
+        self._oauth_attempt = new_attempt(self._oauth_meta, self._oauth_client, self._oauth_redirect)
+        register_pending(self.hass,self._oauth_attempt,self.flow_id)
+        return await self.async_step_mcp_oauth()
+
+    async def async_step_mcp_oauth_retry(self, user_input=None):
+        if user_input is not None:
+            try:
+                return await self._start_mcp_oauth_attempt()
+            except (MCPError, ValueError, KeyError):
+                return self.async_abort(reason="mcp_oauth_failed")
+        return self.async_show_form(step_id="mcp_oauth_retry", data_schema=vol.Schema({}))
 
     async def async_step_mcp_oauth(self, user_input=None):
         if user_input is not None:
@@ -273,7 +292,7 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
             if callback.get("iss") and callback["iss"] != self._oauth_meta["issuer"]:
                 raise MCPError("OAuth callback issuer mismatch")
             if not valid_callback(self._oauth_attempt, callback):
-                raise MCPError("OAuth callback invalid")
+                return await self.async_step_mcp_oauth_retry()
             record = await exchange_code(self._oauth_meta,self._oauth_client,self._oauth_attempt,callback)
             self._draft["secret"] = record["access_token"]
             self._draft["oauth"] = record
@@ -282,7 +301,7 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
                 return self.async_abort(reason="mcp_no_tools_oauth")
             return await self.async_step_mcp_tools()
         except (MCPError, aiohttp.ClientError, TimeoutError, ValueError, TypeError, KeyError):
-            return self.async_abort(reason="mcp_oauth_failed")
+            return await self.async_step_mcp_oauth_retry()
 
     async def async_step_mcp_tools(self, user_input=None):
         errors = {}
@@ -292,7 +311,8 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
         if user_input is not None:
             chosen = user_input.get("tools", [])
             if (not user_input.get("read_only") or not chosen or len(chosen) > remaining
-                    or not set(chosen) <= self._discovered.keys()):
+                    or not set(chosen) <= self._discovered.keys()
+                    or not all(read_only_permitted(self._draft,self._discovered[name]) for name in chosen)):
                 errors["base"] = "mcp_permissions"
             else:
                 self._draft["tools"] = [self._discovered[name] for name in chosen]

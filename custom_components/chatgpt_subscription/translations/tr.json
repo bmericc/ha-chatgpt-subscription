@@ -55,21 +55,22 @@
       },
       "mcp_server": {
         "title": "MCP bağlantısı",
-        "description": "HTTPS Streamable HTTP uç noktası. Kimlik bilgileri yalnızca bu sunucuya gönderilir. Düzenlemede aynı uç nokta için mevcut kimlik bilgisini korumak üzere alanı boş bırakın.",
+        "description": "HTTPS Streamable HTTP uç noktası. Kimlik bilgileri yalnızca bu sunucuya gönderilir. Düzenlemede aynı uç nokta için mevcut kimlik bilgisini korumak üzere alanı boş bırakın. Yazma işlemleri yasaktır. Herkese açık ortamlar için yalnızca gerekli ve paylaşılabilir verileri döndüren araçları seçin.",
         "data": {
           "name": "Sunucu adı",
           "url": "MCP HTTPS adresi",
           "auth": "Kimlik doğrulama",
           "header": "API anahtarı başlığı",
-          "secret": "Token / API anahtarı"
+          "secret": "Token / API anahtarı",
+          "read_only_policy": "Salt okunur erişim"
         }
       },
       "mcp_tools": {
         "title": "MCP araç izinleri",
-        "description": "Bağlantı başarılı. {count} uygun araç bulundu. En fazla {limit} araç seçin. Yalnızca güvenilir ve salt okunur araçları seçin; sonuçları ChatGPT modeline gönderilir.",
+        "description": "Bağlantı başarılı. {count} uygun araç bulundu. En fazla {limit} araç seçin. Yalnızca güvenilir ve salt okunur araçları seçin; sonuçları ChatGPT modeline gönderilir. Sunucu izinlerini de salt okunur olarak sınırlandırın; araç işaretleri tek başına güvenlik garantisi değildir.",
         "data": {
           "tools": "İzin verilen araçlar",
-          "read_only": "Seçtiğim araçların salt okunur olduğunu doğruluyorum"
+          "read_only": "Seçilen araçların gerçekten salt okunur ve herkesle paylaşılabilir olduğunu doğruluyorum"
         }
       },
       "mcp_edit": {
@@ -98,11 +99,15 @@
       "mcp_oauth": {
         "title": "MCP hesabınla giriş yap",
         "description": "Yeni tarayıcı penceresinde yetkilendir ve Home Assistant’a dön."
+      },
+      "mcp_oauth_retry": {
+        "title": "OAuth girişini yeniden dene",
+        "description": "Giriş süresi dolmuş veya sağlayıcı reddetmiş olabilir. Yeni giriş bağlantısı oluşturmak için gönderin. Önceki bağlantıyı tekrar kullanmayın."
       }
     },
     "error": {
       "mcp_connect": "Bağlantı başarısız. HTTPS adresini ve kimlik doğrulamayı kontrol edin.",
-      "mcp_no_tools": "Uygun salt okunur araç bulunamadı.",
+      "mcp_no_tools": "Uygun salt okunur araç yok. Sunucu işaretlerini ve izinlerini kontrol edin.",
       "mcp_permissions": "Araç seçin, izin sınırını aşmayın ve salt okunur onayını işaretleyin.",
       "mcp_oauth_discovery": "OAuth keşfi veya istemci kaydı başarısız. HTTPS dönüş adresini, sağlayıcıyı ve PKCE desteğini kontrol edin."
     },
@@ -110,7 +115,7 @@
       "mcp_empty": "Kayıtlı MCP sunucusu yok.",
       "mcp_limit": "MCP sunucu sınırına ulaşıldı.",
       "mcp_oauth_failed": "OAuth girişi başarısız veya süresi doldu. Bağlantıyı yeniden ekleyin.",
-      "mcp_no_tools_oauth": "Yetkilendirme başarılı, ancak uygun salt okunur araç bulunamadı."
+      "mcp_no_tools_oauth": "Giriş başarılı, ancak uygun salt okunur araç bulunamadı. Sunucu işaretlerini kontrol edin; güvenilir ve gerçekten salt okunur araçlar için yönetici doğrulamalı modu değerlendirin."
     }
   },
   "selector": {
@@ -120,6 +125,12 @@
         "bearer": "Bearer token",
         "api_key": "API anahtarı",
         "oauth": "OAuth 2.0 (tarayıcıda giriş)"
+      }
+    },
+    "mcp_read_only": {
+      "options": {
+        "strict": "Zorunlu — yalnızca readOnlyHint=true işaretli araçlar",
+        "reviewed": "Zorunlu — yönetici doğrulamalı işaretsiz araçlar da dahil"
       }
     }
   }

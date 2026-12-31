@@ -11,7 +11,7 @@ from homeassistant.helpers.storage import Store
 
 from .client import Client
 from .const import DOMAIN
-from .mcp import MCPError, fingerprint
+from .mcp import MCPError, fingerprint, read_only_permitted
 from .mcp_oauth import refresh_server
 from .mcp_callback import setup_callback
 
@@ -42,7 +42,7 @@ async def async_prepare_mcp_server(hass, entry_id, selected, tool):
         store = mcp_store(hass, entry_id)
         servers = (await store.async_load() or {}).get("servers", [])
         server = next((s for s in servers if s["id"] == selected["id"]), None)
-        if not server or server["url"] != selected["url"] or not any(
+        if not server or server["url"] != selected["url"] or not read_only_permitted(server, tool) or not any(
                 fingerprint(t) == fingerprint(tool) for t in server.get("tools", [])):
             raise MCPError("MCP permission changed")
         if server["auth"] == "oauth":

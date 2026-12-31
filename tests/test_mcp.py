@@ -13,7 +13,7 @@ m = importlib.import_module("chatgpt_subscription.mcp")
 
 def server():
     return {**m.validate_server("Cockpit MCP","https://mcp.example.invalid/mcp","bearer","test-token"),
-            "id":"test-id", "tools":[{"name":"fleet_health", "description":"Read health",
+            "id":"test-id", "read_only":True, "read_only_policy":"strict", "tools":[{"name":"fleet_health", "description":"Read health", "read_only_hint":True, "destructive_hint":False,
                 "schema":{"type":"object","properties":{},"additionalProperties":False}}]}
 
 
@@ -31,6 +31,24 @@ class ConfigTests(unittest.TestCase):
         tool = {"name":"restart","inputSchema":{"type":"object"},"annotations":{"readOnlyHint":False}}
         self.assertIsNone(m.approved_candidate(tool))
         self.assertIsNone(m.approved_candidate({"name":"evil","inputSchema":{"type":"object","properties":{"x":{"$ref":"https://evil.invalid"}}}}))
+
+    def test_read_only_policies_fail_closed(self):
+        s = server()
+        tool = s["tools"][0]
+        self.assertTrue(m.read_only_permitted(s, tool))
+        self.assertFalse(m.read_only_permitted({**s, "read_only": False}, tool))
+        self.assertFalse(m.read_only_permitted({**s, "read_only_policy": None}, tool))
+        unmarked = {**tool, "read_only_hint": None}
+        self.assertFalse(m.read_only_permitted(s, unmarked))
+        reviewed = {**s, "read_only_policy": "reviewed"}
+        self.assertTrue(m.read_only_permitted(reviewed, unmarked))
+        for bad in ({**tool, "read_only_hint": False},
+                    {**tool, "destructive_hint": True},
+                    {**tool, "name": "restartServer"},
+                    {**tool, "name": "run_command"},
+                    {**tool, "name": "get_password"}):
+            self.assertFalse(m.read_only_permitted(reviewed, bad))
+        self.assertFalse(m.model_tools([{**s, "tools": [unmarked]}])[1])
 
     def test_schema_and_tool_names(self):
         s = server()
@@ -66,6 +84,17 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(m.MCPError):
                 await m.execute(s,s["tools"][0],{})
         client.post.assert_not_awaited()
+
+    async def test_execute_blocks_unapproved_and_mutating_before_network(self):
+        s = server()
+        with patch.object(m, "with_server", AsyncMock()) as network:
+            for bad in ({**s["tools"][0], "name": "restartServer"},
+                        {**s["tools"][0], "name": "other_health"}):
+                with self.assertRaises(m.MCPError):
+                    await m.execute(s, bad, {})
+            with self.assertRaises(m.MCPError):
+                await m.execute({**s, "read_only": False}, s["tools"][0], {})
+            network.assert_not_awaited()
 
     async def test_redact_tool_result(self):
         s = server()
