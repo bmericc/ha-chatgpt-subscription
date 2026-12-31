@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import re
 from dataclasses import dataclass
 from time import monotonic
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -13,6 +14,10 @@ from .const import AUTHORIZE, DYNAMIC_CLIENT, NAME, REDIRECT, RESOURCE, SCOPES, 
 
 class ProtocolError(Exception):
     """Safe, externally displayable protocol failure."""
+
+
+class SearchUnavailable(ProtocolError):
+    """Live web search could not be verified or is not permitted."""
 
 
 @dataclass(frozen=True)
@@ -94,9 +99,30 @@ def model_catalog(payload):
             if m.get("visibility") == "list" and m.get("slug")}
 
 
-def response_payload(model, messages, instructions):
-    return {"model": model, "input": messages, "instructions": instructions,
-            "store": False, "stream": True}
+# Explicit freshness cues in the initial supported languages. The model may
+# also choose web search for other requests (including follow-up questions).
+_CURRENT = re.compile(
+    r"\b(?:bugün|bugünkü|yarın|dün|güncel\w*|son dakika|son haber\w*|haber\w*|"
+    r"hava durumu|hava nasıl|hava tahmini|kaç derece|sıcaklık|yağmur|kar yağ\w*|"
+    r"şu an|şimdi|bu hafta|bu sabah|bu akşam|en son|dolar|euro|borsa|"
+    r"web(?:de|den| arama)?|internette|internetten|araştır\w*|"
+    r"today|tomorrow|yesterday|current(?:ly)?|latest|news|weather|forecast|"
+    r"right now|this week|breaking|web search|search the web|look up)\b", re.IGNORECASE
+)
+
+
+def requires_web_search(text):
+    # Turkish capital dotted I case handling also works for common UI input.
+    return bool(_CURRENT.search(text))
+
+
+def response_payload(model, messages, instructions, *, web_search=False, require_search=False):
+    payload = {"model": model, "input": messages, "instructions": instructions,
+               "store": False, "stream": True}
+    if web_search or require_search:
+        payload["tools"] = [{"type": "web_search"}]
+        payload["tool_choice"] = {"type": "web_search"} if require_search else "auto"
+    return payload
 
 
 class ResponseStream:
@@ -104,6 +130,8 @@ class ResponseStream:
     def __init__(self):
         self.parts = []
         self.completed = False
+        self.searched = False
+        self.sources = {}
 
     def feed(self, line):
         if not line.startswith("data:"):
@@ -117,11 +145,39 @@ class ResponseStream:
             self.parts.append(event.get("delta", ""))
         elif kind in {"response.failed", "response.incomplete", "error"}:
             raise ProtocolError("Model response failed")
+        elif kind == "response.web_search_call.completed":
+            self.searched = True
         elif kind == "response.completed":
             self.completed = True
+            # The terminal response is authoritative. Never infer a search
+            # from prose or a URL supplied by the model.
+            for item in (event.get("response") or {}).get("output", []):
+                if item.get("type") == "web_search_call" and item.get("status") == "completed":
+                    self.searched = True
+                if item.get("type") != "message":
+                    continue
+                for part in item.get("content", []):
+                    if part.get("type") != "output_text":
+                        continue
+                    for annotation in part.get("annotations", []):
+                        if annotation.get("type") == "url_citation":
+                            url = annotation.get("url", "")
+                            if isinstance(url, str):
+                                parsed = urlsplit(url)
+                                if parsed.scheme == "https" and parsed.hostname and not parsed.username and not parsed.password:
+                                    self.sources[url] = annotation.get("title") or parsed.hostname
 
-    def result(self):
+    def result(self, *, require_search=False):
         answer = "".join(self.parts).strip()
         if not self.completed or not answer:
             raise ProtocolError("Incomplete or empty model response")
+        if require_search and (not self.searched or not self.sources):
+            raise SearchUnavailable("Live search did not return verified citations")
+        # Preserve inline model citations. If a provider omitted inline links,
+        # attach the verified annotation URL(s) for the Assist text interface.
+        if self.searched and self.sources:
+            missing = [url for url in self.sources if url not in answer]
+            if missing:
+                answer += "\n" + " ".join(
+                    f"[{urlsplit(url).hostname}]({url})" for url in missing[:3])
         return answer

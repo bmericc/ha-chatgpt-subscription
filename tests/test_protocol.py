@@ -94,6 +94,61 @@ class ResponseTests(unittest.TestCase):
         self.assertFalse(payload["store"])
         self.assertTrue(payload["stream"])
 
+    def test_search_payload(self):
+        payload = p.response_payload("model", [], "Voice", web_search=True)
+        self.assertEqual(payload["tools"], [{"type": "web_search"}])
+        self.assertEqual(payload["tool_choice"], "auto")
+        self.assertEqual(p.response_payload("model", [], "Voice", require_search=True)["tool_choice"],
+                         {"type": "web_search"})
+        self.assertFalse(payload["store"])
+        self.assertTrue(payload["stream"])
+
+    def test_current_query_detection(self):
+        for query in ("Bugün Ankara'da hava nasıl?", "Güncel haberler", "Son dakika",
+                      "Tomorrow's weather", "What is the latest news?", "Dolar kaç TL?",
+                      "İnternetten araştır"):
+            with self.subTest(query=query):
+                self.assertTrue(p.requires_web_search(query))
+        for query in ("Bana masal anlat", "Gökyüzü neden mavi?", "Explain gravity"):
+            self.assertFalse(p.requires_web_search(query))
+
+    def test_verified_search(self):
+        stream = p.ResponseStream()
+        stream.feed('data: {"type":"response.output_text.delta","delta":"Ankara için tahmin."}')
+        output = [{"type":"web_search_call","status":"completed"},
+                  {"type":"message","content":[{"type":"output_text","annotations":[
+                      {"type":"url_citation","url":"https://example.org/forecast","title":"Forecast"}
+                  ]}]}]
+        stream.feed("data: " + json.dumps({"type":"response.completed","response":{"output":output}}))
+        self.assertIn("[example.org](https://example.org/forecast)", stream.result(require_search=True))
+
+    def test_freshness_requires_actual_search(self):
+        stream = p.ResponseStream()
+        stream.feed('data: {"type":"response.output_text.delta","delta":"I searched the internet."}')
+        stream.feed('data: {"type":"response.completed"}')
+        with self.assertRaises(p.SearchUnavailable):
+            stream.result(require_search=True)
+
+    def test_search_without_citations_is_not_verified(self):
+        stream = p.ResponseStream()
+        stream.feed('data: {"type":"response.web_search_call.completed"}')
+        stream.feed('data: {"type":"response.output_text.delta","delta":"News."}')
+        stream.feed('data: {"type":"response.completed"}')
+        with self.assertRaises(p.SearchUnavailable):
+            stream.result(require_search=True)
+
+    def test_unsafe_citation_ignored(self):
+        stream = p.ResponseStream()
+        stream.feed('data: {"type":"response.output_text.delta","delta":"News."}')
+        output = [{"type":"web_search_call","status":"completed"},
+                  {"type":"message","content":[{"type":"output_text","annotations":[
+                      {"type":"url_citation","url":"javascript:alert(1)"},
+                      {"type":"url_citation","url":"https://user:password@example.org"}
+                  ]}]}]
+        stream.feed("data: " + json.dumps({"type":"response.completed","response":{"output":output}}))
+        with self.assertRaises(p.SearchUnavailable):
+            stream.result(require_search=True)
+
     def test_stream(self):
         stream = p.ResponseStream()
         stream.feed('data: {"type":"response.output_text.delta","delta":"Merhaba "}')

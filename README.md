@@ -2,7 +2,7 @@
 
 Experimental independent HACS custom integration for the official Sign in with ChatGPT plan-usage flow. This is not an official Home Assistant or OpenAI integration.
 
-**0.1.0 development preview:** Not yet tested against a live Home Assistant instance or an authenticated ChatGPT plan. Do not deploy to a production instance without a backup and code review.
+**0.2.0 development preview:** v0.1.0 was tested with Home Assistant 2026.12.4 and an authenticated ChatGPT plan for Turkish text conversation. v0.2.0 adds hosted web search, subject to model and account/workspace permissions. Back up before upgrading.
 
 ## Features
 
@@ -13,7 +13,9 @@ Experimental independent HACS custom integration for the official Sign in with C
 - Text responses suitable for Home Assistant's existing speech-to-text and text-to-speech.
 - Conversation context comes from the current Home Assistant chat session, with a bounded recent history.
 - Turkish and English setup translations.
-- No Home Assistant device-control tools in this initial version.
+- Hosted OpenAI Web Search for current news, weather, and other fresh information. Explicit Turkish/English freshness cues require a completed search and source citations; regular chat can use automatic search.
+- Source links are retained in text responses, with short spoken source attribution where possible. The HA speech engine may pronounce links.
+- No Home Assistant device-control tools from the model.
 
 ## Installation (development testing only)
 
@@ -27,6 +29,12 @@ Requires Home Assistant 2026.12 or newer (target, not verified minimum). Back up
 6. Choose an available model and complete the setup. A short inference request verifies access.
 7. Create a separate Assist pipeline using the new ChatGPT Subscription conversation agent, with your existing Turkish STT and TTS. Assign it to a compatible voice satellite or a second assistant on your device. Keep your existing pipeline unchanged.
 
+### Upgrade from v0.1.0
+
+Back up, replace only the integration directory with the v0.2.0 release, validate configuration and restart HA. Existing OAuth credentials, conversation agent and Assist profiles are retained; do not remove the existing config entry. No new scope or separately billed API key is required by this implementation.
+
+Ask the new agent, e.g. “Bugün Ankara'da hava nasıl?” or “Bugünün güncel haberlerini kaynaklarıyla özetle.” The same web search tool handles weather and news; no separate provider is configured. If the selected model or account rejects web search, the assistant explicitly reports that live facts cannot be verified. Test a normal conversation as well.
+
 For a text-only test, select the new agent in Assist or use the `conversation.process` action with a short prompt. Then test speech via the new pipeline. Check that a subsequent question retains context and the existing assistant still works.
 
 ## Privacy and limitations
@@ -36,6 +44,7 @@ For a text-only test, select the new agent in Assist or use the `conversation.pr
 - This does not use the ChatGPT web backend, browser credentials, or unofficial API endpoints. It cannot fetch existing ChatGPT conversations, memories, native voice mode, or audio APIs via plan-usage OAuth.
 - The helper is necessary because the standard open-source OAuth callback uses browser-machine loopback; Home Assistant can run on a different machine.
 - On disconnect, remove the integration and also verify revocation in [ChatGPT settings](https://chatgpt.com/#settings). Keep HA backups and .storage files private.
+- Web search eligibility depends on model and workspace policy; search requests use the account's available allowance. No paid fallback is configured. Explicit current requests fail closed when search evidence or citations are absent.
 - Development preview has not yet received full HA integration, JWT/refresh fault-injection, or device-level testing. The setup uses a single account per config entry.
 
 ## Development
@@ -49,6 +58,8 @@ Official references:
 - [OpenAI: Sign in with ChatGPT — open-source apps](https://developers.openai.com/siwc/token-sharing-open-source)
 - [OpenAI: registration and sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
 - [OpenAI: models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
+- [OpenAI: web search](https://developers.openai.com/api/docs/guides/tools-web-search)
+- [OpenAI: plan-usage preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
 - [Home Assistant conversation entity](https://contributors.home-assistant.io/core/entities/conversation/)
 
 ## License

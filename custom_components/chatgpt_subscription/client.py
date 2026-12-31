@@ -2,12 +2,16 @@
 import asyncio
 import time
 import hmac
+import logging
 
 import aiohttp
 import jwt
 
 from .const import DISCOVERY, ISSUER, RESOURCE, TOKEN
-from .protocol import ProtocolError, ResponseStream, model_catalog, response_payload, token_record
+from .protocol import ProtocolError, SearchUnavailable, ResponseStream, model_catalog, response_payload, token_record
+
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class ReauthRequired(ProtocolError):
@@ -106,18 +110,27 @@ class Client:
             token = await self.access_token(rejected=token)
         raise ProtocolError("Model catalog unavailable")
 
-    async def respond(self, model, messages, instructions):
+    async def respond(self, model, messages, instructions, *, web_search=False, require_search=False):
         token = await self.access_token()
         for attempt in range(2):
             async with self.session.post(RESOURCE + "/responses",
-                    json=response_payload(model, messages, instructions),
+                    json=response_payload(model, messages, instructions,
+                                          web_search=web_search, require_search=require_search),
                     headers={"Authorization": "Bearer " + token, "Accept": "text/event-stream"},
                     allow_redirects=False, timeout=aiohttp.ClientTimeout(total=75)) as resp:
                 if resp.status == 200:
                     stream = ResponseStream()
                     async for line in resp.content:
                         stream.feed(line.decode("utf-8"))
-                    return stream.result()
+                    answer = stream.result(require_search=require_search)
+                    if stream.searched:
+                        _LOGGER.info("Web search completed; citations=%d", len(stream.sources))
+                    return answer
+                # Some eligible models/accounts still disallow hosted search.
+                # A generic 400/403/422 is deliberately not presented as a
+                # permanent entitlement diagnosis; never log response bodies.
+                if (web_search or require_search) and resp.status in (400, 403, 422):
+                    raise SearchUnavailable("Web search request rejected")
                 if resp.status == 429:
                     raise ProtocolError("ChatGPT plan usage limit reached")
                 if resp.status != 401 or attempt:
