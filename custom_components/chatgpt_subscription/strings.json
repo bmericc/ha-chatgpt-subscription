@@ -8,12 +8,16 @@
       "callback": {
         "title": "Authorize your ChatGPT account",
         "description": "Run the repository's tools/login_helper.py on the computer with your browser. Paste [this authorization URL]({authorization_url}) into the helper when prompted. Sign in and approve plan usage. Copy the callback URL from the helper directly into this form. Never share it with anyone.",
-        "data": {"callback_url": "One-time callback URL"}
+        "data": {
+          "callback_url": "One-time callback URL"
+        }
       },
       "model": {
         "title": "Choose an available model",
         "description": "Only models advertised by your account are listed. A short test request checks access before saving.",
-        "data": {"model": "Model"}
+        "data": {
+          "model": "Model"
+        }
       },
       "reauth_confirm": {
         "title": "Reconnect ChatGPT",
@@ -28,6 +32,17 @@
       "authorization_failed": "Authorization failed or expired. Start a new sign-in; do not reuse a callback URL.",
       "already_configured": "This registration is already configured.",
       "reauth_successful": "ChatGPT reconnected."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Web search settings",
+        "description": "If enabled, only the current live-information query is sent to Exa when OpenAI search cannot be verified. No ChatGPT credentials or chat history are sent. Subject to free rate limits.",
+        "data": {
+          "exa_enabled": "Enable Exa MCP fallback"
+        }
+      }
     }
   }
 }

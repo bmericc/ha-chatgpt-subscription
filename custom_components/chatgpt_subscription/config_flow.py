@@ -4,6 +4,7 @@ import uuid
 import aiohttp
 import voluptuous as vol
 from homeassistant import config_entries
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
@@ -16,6 +17,11 @@ from .protocol import Attempt, ProtocolError, token_record
 
 class ChatGPTSubscriptionConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return ChatGPTSubscriptionOptionsFlow()
 
     async def async_step_user(self, user_input=None):
         if user_input is None:
@@ -106,3 +112,18 @@ class ChatGPTSubscriptionConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             return await self._start(self._get_reauth_entry())
         return self.async_show_form(step_id="reauth_confirm", data_schema=vol.Schema({}))
+
+
+class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
+    """Explicit opt-in for third-party search."""
+
+    async def async_step_init(self, user_input=None):
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema({
+                vol.Required("exa_enabled", default=self.config_entry.options.get(
+                    "exa_enabled", False)): bool,
+            }),
+        )
