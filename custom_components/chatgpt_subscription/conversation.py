@@ -68,14 +68,15 @@ class ChatGPTSubscriptionAgent(conversation.ConversationEntity):
         )
         try:
             servers = (await mcp_store(self.hass, self.entry.entry_id).async_load() or {}).get("servers", [])
-            selected, explicit, fleet = route_mcp(user_input.text, servers)
+            selected, explicit, operation = route_mcp(user_input.text, servers)
             # Use the configured MCP namespace before web search; never send an
             # explicit private-server question to a public search engine.
             async def prepare_server(server, tool):
                 return await async_prepare_mcp_server(self.hass, self.entry.entry_id, server, tool)
             answer = await answer_with_mcp(self.entry.runtime_data, self.entry.data["model"],
                 messages, selected, DEFAULT_PROMPT, explicit=explicit,
-                prepare_server=prepare_server, fleet=fleet) if servers else None
+                prepare_server=prepare_server, fleet=operation=="fleet_health",
+                inventory=operation=="list_servers", query=user_input.text, language=language) if servers else None
             if answer is not None:
                 chat_log.async_add_assistant_content_without_tools(
                     conversation.AssistantContent(agent_id="chatgpt_subscription_mcp", content=answer))
@@ -104,8 +105,8 @@ class ChatGPTSubscriptionAgent(conversation.ConversationEntity):
                         self.entry.data["model"], messages,
                         DEFAULT_PROMPT + " Live search is unavailable. Do not claim current facts.")
         except MCPFleetUnavailable:
-            answer = ("Toplu sunucu durumunu sorgulayabilmem için yönetici fleet_health aracına salt okunur izin vermeli."
-                      if language.startswith("tr") else "An administrator must approve the read-only fleet_health tool.")
+            answer = ("Sunucu listesi veya toplu durum sorgusu için yönetici list_servers veya fleet_health aracına salt okunur izin vermeli."
+                      if language.startswith("tr") else "An administrator must approve the relevant read-only list_servers or fleet_health tool.")
         except MCPError:
             answer = ("MCP sorgusunu tamamlayamadım. Bağlantıyı ve araç izinlerini kontrol et."
                       if language.startswith("tr") else "MCP request failed. Check the connection and tool permissions.")

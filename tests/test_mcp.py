@@ -57,11 +57,54 @@ class ConfigTests(unittest.TestCase):
                           "Kokpet izininden sunuculara ulaşabiliyor musun?",
                           "Kokpit sunucuların sağlık durumunu söyle",
                           "Cockpit MCP fleet health"):
-            self.assertEqual(m.route_mcp(utterance, [s, other]), ([s], True, True))
-        self.assertEqual(m.route_mcp("serverev sunucusunun durumunu söyle", [s, other]), ([s], True, False))
-        self.assertEqual(m.route_mcp("Content Manager yazılarımı getir", [s, other]), ([other], True, False))
-        self.assertEqual(m.route_mcp("Bugün Ankara hava nasıl?", [s, other]), ([s, other], False, False))
-        self.assertEqual(m.route_mcp("Sunucuları yeniden başlat ve durumunu söyle", [s, other]), ([s], True, False))
+            self.assertEqual(m.route_mcp(utterance, [s, other]), ([s], True, "fleet_health"))
+        self.assertEqual(m.route_mcp("serverev sunucusunun durumunu söyle", [s, other]), ([s], True, None))
+        self.assertEqual(m.route_mcp("Content Manager yazılarımı getir", [s, other]), ([other], True, None))
+        self.assertEqual(m.route_mcp("Bugün Ankara hava nasıl?", [s, other]), ([s, other], False, None))
+        self.assertEqual(m.route_mcp("Sunucuları yeniden başlat ve durumunu söyle", [s, other]), ([s], True, None))
+
+    def test_inventory_voice_routes(self):
+        s = server()
+        for utterance in ("Sunucularımı listele", "Kaç sunucum var?", "Sunucu listesini getir",
+                          "Cockpit MCP list servers", "Sunucuların isimlerini söyle"):
+            self.assertEqual(m.route_mcp(utterance, [s]), ([s], True, "list_servers"))
+
+    def test_large_inventory_keeps_all_34_and_redacts(self):
+        raw = {f"server-{i+1}":{"name":f"server-{i+1}", "host":"private-ip", "user":"private-user",
+                 "ssh_host_key":"SECRET"+"x"*1300,"distro":{"name":"Debian"}} for i in range(34)}
+        self.assertGreater(len(json.dumps(raw)), m.MAX_RESULT)
+        compact = m.compact_server_result("list_servers", {"content":[{"type":"text","text":json.dumps(raw)}]})
+        d=json.loads(compact)
+        self.assertEqual(d["total"],34)
+        self.assertEqual(len(d["servers"]),34)
+        self.assertEqual(d["servers"][-1]["name"],"server-34")
+        for forbidden in ("SECRET","private-ip","private-user","ssh_host_key"):
+            self.assertNotIn(forbidden,compact)
+        self.assertLess(len(compact),m.MAX_RESULT)
+        self.assertIn("server-34",m.summarize_inventory(compact,"Sunucularımı listele","tr"))
+        self.assertEqual(m.summarize_inventory(compact,"Kaç sunucum var?","tr"),"Kayıtlı 34 sunucu var.")
+
+    def test_fleet_exact_counts_and_complete_input(self):
+        raw={f"server-{i}":{"load":{"load_1m":0.2},"failed_services":["sensitive-service"],
+                             "root_disk_used_percent":90 if i==0 else 20,"user":"private-login"} for i in range(32)}
+        raw.update({"unreachable-a":{"error":"secret URL"}, "unreachable-b":{"error":"secret IP"}})
+        output=m.compact_server_result("fleet_health",{"structuredContent":raw})
+        data=json.loads(output)
+        self.assertEqual((data["total"],data["reachable"],data["unreachable"]),(34,32,2))
+        self.assertEqual(len(data["servers"]),34)
+        self.assertNotIn("secret",output)
+        self.assertNotIn("private-login",output)
+        self.assertNotIn("sensitive-service",output)
+        speech=m.summarize_fleet(output,"Sunucularımın durumunu kontrol et","tr")
+        self.assertIn("Toplam 34",speech)
+        self.assertIn("32 erişilebilir",speech)
+        self.assertIn("2 erişilemiyor",speech)
+        self.assertIn("server-0 %90",speech)
+
+    def test_invalid_partial_inventory_fails_closed(self):
+        for raw in ('{"server-1": {"name": "server-1"},', '{"server-1": "invalid"}'):
+            with self.assertRaises(m.MCPError):
+                m.compact_server_result("list_servers", {"content":[{"type":"text","text":raw}]})
 
     def test_schema_and_tool_names(self):
         s = server()
@@ -111,7 +154,8 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_redact_tool_result(self):
         s = server()
-        client = NS(list_tools=AsyncMock(return_value={"fleet_health":s["tools"][0]}),
+        s["tools"][0]["name"] = "server_info"
+        client = NS(list_tools=AsyncMock(return_value={"server_info":s["tools"][0]}),
                     post=AsyncMock(return_value={"content":[{"type":"text","text":"data test-token"}]}))
         async def with_fake(_, op): return await op(client)
         with patch.object(m,"with_server",with_fake):
@@ -131,16 +175,27 @@ class ModelTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_fleet_direct_call_and_summary(self):
         s = server()
-        client = NS(respond_stream=AsyncMock(return_value=NS(output=[], result=lambda: "fleet verified")))
+        client = NS(respond_stream=AsyncMock())
         prepare = AsyncMock(return_value=s)
-        with patch.object(m, "execute", AsyncMock(return_value="healthy")) as run:
-            self.assertEqual(await m.answer_with_mcp(client,"model",[],[s],"prompt",
-                explicit=True,prepare_server=prepare,fleet=True),"fleet verified")
+        output = m.compact_server_result("fleet_health",{"structuredContent":{"server1":{"root_disk_used_percent":40}}})
+        with patch.object(m, "execute", AsyncMock(return_value=output)) as run:
+            speech = await m.answer_with_mcp(client,"model",[],[s],"prompt",
+                explicit=True,prepare_server=prepare,fleet=True)
+            self.assertIn("Toplam 1 sunucu", speech)
         prepare.assert_awaited_once_with(s,s["tools"][0])
         run.assert_awaited_once_with(s,s["tools"][0],{})
-        client.respond_stream.assert_awaited_once()
-        self.assertIn("healthy", json.dumps(client.respond_stream.await_args.args[1]))
-        self.assertNotIn("tools", client.respond_stream.await_args.kwargs)
+        client.respond_stream.assert_not_awaited()
+
+    async def test_inventory_direct_approved_only(self):
+        s=server()
+        s["tools"][0]["name"]="list_servers"
+        client=NS(respond_stream=AsyncMock())
+        output=m.compact_server_result("list_servers",{"structuredContent":{"server1":{"name":"server1"}}})
+        with patch.object(m,"execute",AsyncMock(return_value=output)) as run:
+            self.assertEqual(await m.answer_with_mcp(client,"model",[],[s],"prompt",explicit=True,
+                inventory=True,query="Kaç sunucum var?"),"Kayıtlı 1 sunucu var.")
+            run.assert_awaited_once_with(s,s["tools"][0],{})
+        client.respond_stream.assert_not_awaited()
 
     async def test_fleet_missing_or_unapproved_fails_closed(self):
         s = server()
