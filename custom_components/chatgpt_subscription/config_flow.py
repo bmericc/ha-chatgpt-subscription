@@ -7,11 +7,15 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.network import get_url, NoURLAvailableError
 from homeassistant.helpers.selector import (TextSelector, TextSelectorConfig, TextSelectorType,
     SelectSelector, SelectSelectorConfig, SelectSelectorMode)
 
-from . import credential_store, mcp_store
+from . import credential_store, mcp_store, mcp_lock
 from .mcp import MCPError, MAX_SERVERS, MAX_TOOLS, validate_server, discover, fingerprint
+from .mcp_oauth import (CALLBACK_PATH, https_url, discover_oauth, register_client,
+    new_attempt, exchange_code, valid_callback)
+from .mcp_callback import register_pending
 from .client import Client, exchange, validate_identity
 from .const import DOMAIN
 from .protocol import Attempt, ProtocolError, token_record
@@ -140,7 +144,19 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
         )
 
     async def _finish(self, servers):
-        await self._store.async_save({"servers": servers})
+        # Preserve credentials rotated by an in-flight request and unrelated edits.
+        before = {s["id"]:s for s in self._servers}
+        after = {s["id"]:s for s in servers}
+        changed = {key for key, value in after.items() if before.get(key) != value}
+        removed = before.keys() - after.keys()
+        async with mcp_lock(self.hass, self.config_entry.entry_id):
+            store = mcp_store(self.hass, self.config_entry.entry_id)
+            latest = (await store.async_load() or {}).get("servers", [])
+            merged = [s for s in latest if s["id"] not in changed and s["id"] not in removed]
+            merged.extend(after[key] for key in after if key in changed)
+            if len(merged) > MAX_SERVERS or sum(len(s.get("tools", [])) for s in merged) > MAX_TOOLS:
+                return self.async_abort(reason="mcp_limit")
+            await store.async_save({"servers":merged})
         return self.async_create_entry(data=dict(self.config_entry.options))
 
     async def async_step_mcp_add(self, user_input=None):
@@ -188,6 +204,9 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
                        s["id"] != old.get("id") for s in self._servers):
                     raise MCPError("Duplicate server name")
                 server["id"] = old.get("id") or uuid.uuid4().hex
+                if server["auth"] == "oauth":
+                    self._draft = server
+                    return await self.async_step_mcp_oauth_config()
                 self._discovered = await discover(server)
                 if not self._discovered:
                     errors["base"] = "mcp_no_tools"
@@ -203,13 +222,67 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
             data_schema=vol.Schema({
                 vol.Required("name", default=values.get("name", "")): str,
                 vol.Required("url", default=values.get("url", "https://")): str,
-                vol.Required("auth", default=values.get("auth", "none")): SelectSelector(
-                    SelectSelectorConfig(options=["none", "bearer", "api_key"],
+                vol.Required("auth", default=values.get("auth", "oauth")): SelectSelector(
+                    SelectSelectorConfig(options=["oauth", "none", "bearer", "api_key"],
                                          translation_key="mcp_auth", mode=SelectSelectorMode.DROPDOWN)),
                 vol.Optional("header", default=values.get("header", "X-API-Key")): str,
                 vol.Optional("secret", default=""): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.PASSWORD)),
             }))
+
+    async def async_step_mcp_oauth_config(self, user_input=None):
+        errors = {}
+        try:
+            default_redirect = get_url(self.hass, prefer_external=True, require_ssl=True).rstrip("/") + CALLBACK_PATH
+        except NoURLAvailableError:
+            default_redirect = ""
+        if user_input is not None:
+            try:
+                redirect = https_url(user_input["redirect_uri"])
+                from urllib.parse import urlsplit
+                parsed = urlsplit(redirect)
+                if parsed.path != CALLBACK_PATH or parsed.query:
+                    raise MCPError("Invalid Home Assistant callback")
+                self._oauth_meta = await discover_oauth(self._draft["url"], user_input.get("trusted_issuer",""))
+                self._oauth_client = await register_client(self._oauth_meta, redirect,
+                    user_input.get("client_id",""), user_input.get("client_secret",""))
+                self._oauth_attempt = new_attempt(self._oauth_meta, self._oauth_client, redirect)
+                register_pending(self.hass, self._oauth_attempt, self.flow_id)
+                return await self.async_step_mcp_oauth()
+            except (MCPError, aiohttp.ClientError, TimeoutError, ValueError, TypeError, KeyError):
+                errors["base"] = "mcp_oauth_discovery"
+        values = user_input or {}
+        return self.async_show_form(step_id="mcp_oauth_config",errors=errors,
+            data_schema=vol.Schema({
+                vol.Required("redirect_uri", default=values.get("redirect_uri",default_redirect)): str,
+                vol.Optional("trusted_issuer",default=values.get("trusted_issuer","")): str,
+                vol.Optional("client_id",default=values.get("client_id","")): str,
+                vol.Optional("client_secret",default=""): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            }))
+
+    async def async_step_mcp_oauth(self, user_input=None):
+        if user_input is not None:
+            self._oauth_callback = user_input
+            return self.async_external_step_done(next_step_id="mcp_oauth_finish")
+        return self.async_external_step(step_id="mcp_oauth", url=self._oauth_attempt["url"])
+
+    async def async_step_mcp_oauth_finish(self, user_input=None):
+        try:
+            callback = self._oauth_callback
+            if callback.get("iss") and callback["iss"] != self._oauth_meta["issuer"]:
+                raise MCPError("OAuth callback issuer mismatch")
+            if not valid_callback(self._oauth_attempt, callback):
+                raise MCPError("OAuth callback invalid")
+            record = await exchange_code(self._oauth_meta,self._oauth_client,self._oauth_attempt,callback)
+            self._draft["secret"] = record["access_token"]
+            self._draft["oauth"] = record
+            self._discovered = await discover(self._draft)
+            if not self._discovered:
+                return self.async_abort(reason="mcp_no_tools_oauth")
+            return await self.async_step_mcp_tools()
+        except (MCPError, aiohttp.ClientError, TimeoutError, ValueError, TypeError, KeyError):
+            return self.async_abort(reason="mcp_oauth_failed")
 
     async def async_step_mcp_tools(self, user_input=None):
         errors = {}

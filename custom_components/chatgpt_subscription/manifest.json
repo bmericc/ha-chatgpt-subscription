@@ -6,7 +6,8 @@
   ],
   "config_flow": true,
   "dependencies": [
-    "conversation"
+    "conversation",
+    "http"
   ],
   "documentation": "https://github.com/bmericc/ha-chatgpt-subscription",
   "issue_tracker": "https://github.com/bmericc/ha-chatgpt-subscription/issues",
@@ -15,5 +16,5 @@
   "requirements": [
     "jsonschema==4.26.0"
   ],
-  "version": "0.5.0"
+  "version": "0.5.1"
 }

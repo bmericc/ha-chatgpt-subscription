@@ -36,9 +36,9 @@ def validate_server(name, url, auth, secret="", header=""):
             or parsed.username or parsed.password or parsed.fragment
             or any(c.isspace() for c in url)):
         raise MCPError("A named HTTPS MCP endpoint is required")
-    if auth not in {"none", "bearer", "api_key"}:
+    if auth not in {"none", "bearer", "api_key", "oauth"}:
         raise MCPError("Unsupported authentication method")
-    if auth != "none" and (not secret or len(secret) > 4096 or
+    if auth in {"bearer", "api_key"} and (not secret or len(secret) > 4096 or
                            not all(32 < ord(c) < 127 for c in secret)):
         raise MCPError("Invalid MCP credential")
     if auth == "api_key" and (not HEADER_NAME.fullmatch(header) or header.lower() in {
@@ -114,7 +114,7 @@ class MCPClient:
         self.session = session
         self.server = server
         self.headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
-        if server["auth"] == "bearer":
+        if server["auth"] in {"bearer", "oauth"}:
             self.headers["Authorization"] = "Bearer " + server["secret"]
         elif server["auth"] == "api_key":
             self.headers[server["header"]] = server["secret"]
@@ -181,7 +181,7 @@ class MCPClient:
 
     async def initialize(self):
         result = await self.post("initialize", {"protocolVersion": "2025-11-25",
-            "capabilities": {}, "clientInfo": {"name":"ha-chatgpt-subscription", "version":"0.5.0"}})
+            "capabilities": {}, "clientInfo": {"name":"ha-chatgpt-subscription", "version":"0.5.1"}})
         version = result.get("protocolVersion")
         if version not in VERSIONS or "tools" not in result.get("capabilities", {}):
             raise MCPError("Unsupported MCP protocol")
@@ -256,9 +256,12 @@ async def execute(server, tool, arguments):
         if "structuredContent" in result:
             text.append(json.dumps(result["structuredContent"], ensure_ascii=False))
         output = "\n".join(text)
-        secret = server.get("secret")
-        if secret:
-            output = output.replace(secret, "[redacted]")
+        secrets = [server.get("secret")]
+        oauth = server.get("oauth", {})
+        secrets.extend(oauth.get(key) for key in ("access_token", "refresh_token", "client_secret"))
+        for secret in secrets:
+            if secret:
+                output = output.replace(secret, "[redacted]")
         if not output:
             raise MCPError("MCP tool returned no textual data")
         return output[:MAX_RESULT]
@@ -285,7 +288,7 @@ def model_tools(servers):
     return groups, registry
 
 
-async def answer_with_mcp(client, model, messages, servers, instructions, explicit=False):
+async def answer_with_mcp(client, model, messages, servers, instructions, explicit=False, prepare_server=None):
     """One bounded tool round; retrieved data cannot cause more tool calls."""
     groups, registry = model_tools(servers)
     if not groups:
@@ -325,6 +328,8 @@ async def answer_with_mcp(client, model, messages, servers, instructions, explic
     results = []
     for cid, server, tool, arguments in checked:
         try:
+            if prepare_server is not None:
+                server = await prepare_server(server, tool)
             output = await execute(server, tool, arguments)
             _LOGGER.info("Approved MCP read completed: %s", tool["name"])
             data = {"ok":True, "data":output}

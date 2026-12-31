@@ -2,7 +2,7 @@
 
 Experimental independent HACS custom integration for the official Sign in with ChatGPT plan-usage flow. This is not an official Home Assistant or OpenAI integration.
 
-**0.5.0 development preview:** v0.5.0 adds a configurable, client-side multi-server MCP connector. v0.4.0 adds native local Assist intent routing. v0.1.0 was tested with Home Assistant 2026.12.4 and an authenticated ChatGPT plan for Turkish text conversation. v0.2.0 added hosted web search, whose live search tests were unsuccessful on the tested account. v0.3.0 adds optional Exa MCP fallback. Back up before upgrading.
+**0.5.1 development preview:** v0.5.1 adds OAuth authorization, dynamic registration, PKCE and refresh for MCP servers. v0.5.0 adds a configurable, client-side multi-server MCP connector. v0.4.0 adds native local Assist intent routing. v0.1.0 was tested with Home Assistant 2026.12.4 and an authenticated ChatGPT plan for Turkish text conversation. v0.2.0 added hosted web search, whose live search tests were unsuccessful on the tested account. v0.3.0 adds optional Exa MCP fallback. Back up before upgrading.
 
 ## Features
 
@@ -32,7 +32,7 @@ Requires Home Assistant 2026.12 or newer (target, not verified minimum). Back up
 
 ### Upgrade from earlier versions
 
-Back up, replace only the integration directory with the v0.5.0 release, validate configuration and restart HA. Existing OAuth credentials, conversation agent and Assist profiles are retained; do not remove the existing config entry. No new scope or separately billed API key is required by this implementation.
+Back up, replace only the integration directory with the v0.5.1 release, validate configuration and restart HA. Existing OAuth credentials, conversation agent and Assist profiles are retained; do not remove the existing config entry. No new scope or separately billed API key is required by this implementation.
 
 **Local Home Assistant commands** is enabled by default. Manage entity exposure in Settings → Voice assistants → Expose; native commands use the original Assist context and language. A recognized local response (including errors) is returned unchanged. Local commands and responses are excluded from subsequent cloud chat history. Unmatched requests continue to ChatGPT; this does not let the model call arbitrary services or translate unsupported phrasing into device actions. Local STT/TTS must be configured separately for offline voice.
 
@@ -44,11 +44,13 @@ For a text-only test, select the new agent in Assist or use the `conversation.pr
 
 ## Generic MCP client
 
-Under the integration's Configure menu, choose **Add MCP server**. Enter a name (use that name in spoken requests), a verified HTTPS Streamable HTTP endpoint, and optionally an existing Bearer access token or API key header. On connection success, select only explicitly trusted **read-only** tools and confirm that classification. Up to 12 servers and 20 approved tools total are supported; select a few tools for lower latency. Re-open **Edit / test MCP server** to discover tools again, update endpoint/authentication, or review permissions; remove a server to erase its stored credentials. A tool whose reviewed schema or description changed is blocked until reviewed again.
+Under the integration's Configure menu, choose **Add MCP server**. Enter a name (use that name in spoken requests), a verified HTTPS Streamable HTTP endpoint, and choose OAuth browser sign-in (default), existing Bearer access token, API key header, or no authentication. On connection success, select only explicitly trusted **read-only** tools and confirm that classification. Up to 12 servers and 20 approved tools total are supported; select a few tools for lower latency. Re-open **Edit / test MCP server** to discover tools again, update endpoint/authentication, or review permissions; remove a server to erase its stored credentials. A tool whose reviewed schema or description changed is blocked until reviewed again.
 
 Client-side MCP tools are presented as Responses API function namespaces, not hosted MCP connectors. The selected model must support function calling using plan usage. Tool arguments are schema-validated, and at most three approved calls in one round are allowed. The final summarization request cannot call additional tools. MCP results and approved schemas are sent to OpenAI for processing; do not approve tools that disclose confidential data, passwords or tokens. MCP turns are not included in subsequent ordinary cloud chat history. No operations classified as writes are intentionally enabled; administrators must verify that all chosen tools are genuinely read-only (missing annotations do not prove safety).
 
-This release supports HTTPS Streamable HTTP (JSON or SSE responses), no-auth, existing Bearer token and custom API-key header. Legacy GET/SSE transport, OAuth discovery/interactive login/refresh, and write-action approval are not yet implemented. Credentials are stored in a private, access-controlled HA storage file, not encrypted at rest; keep backups private. Do not include secrets in endpoint URLs.
+OAuth uses the MCP server's protected resource metadata and OAuth authorization-server or OIDC metadata; PKCE S256 and HTTPS are mandatory. For servers advertising Dynamic Client Registration, leave client ID/secret blank. Otherwise supply a pre-registered client ID/secret. Use the HTTPS URL of your Home Assistant instance with callback path `/api/chatgpt_subscription/mcp_oauth/callback`; allow it at the OAuth provider if required. The one-time callback is bound to the flow using a random state with 10-minute expiry. The authorization browser opens at the provider, and refresh tokens are rotated under a lock before calls. If a refresh grant expires or is revoked, edit/reconnect. By default, metadata and authorization endpoints are restricted to their expected origins; for a separate authorization issuer, explicitly enter the trusted issuer URI advertised by the MCP server. No credentials are sent to redirected endpoints.
+
+This release supports HTTPS Streamable HTTP (JSON or SSE responses), no-auth, existing Bearer token, custom API-key header and OAuth authorization-code flow with DCR or pre-registered client credentials. Legacy GET/SSE transport, Client ID Metadata Documents (CIMD), device code grants, cross-origin token endpoints, and write-action approval are not yet implemented. Credentials are stored in a private, access-controlled HA storage file, not encrypted at rest; keep backups private. Do not include secrets in endpoint URLs.
 
 ## Privacy and limitations
 

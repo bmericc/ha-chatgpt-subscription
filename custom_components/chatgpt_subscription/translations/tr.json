@@ -84,16 +84,33 @@
         "data": {
           "server": "Sunucu"
         }
+      },
+      "mcp_oauth_config": {
+        "title": "MCP OAuth giriş ayarları",
+        "description": "Otomatik istemci kaydı için istemci kimliği ve sırrını boş bırakın. Dönüş adresi bu Home Assistant örneğine ait HTTPS adresi olmalı. Farklı bir alan adındaki yetkilendirme sunucusunu yalnızca güveniyorsanız belirtin.",
+        "data": {
+          "redirect_uri": "Home Assistant dönüş adresi",
+          "trusted_issuer": "Güvenilen OAuth issuer (isteğe bağlı)",
+          "client_id": "OAuth istemci kimliği (isteğe bağlı)",
+          "client_secret": "OAuth istemci sırrı (isteğe bağlı)"
+        }
+      },
+      "mcp_oauth": {
+        "title": "MCP hesabınla giriş yap",
+        "description": "Yeni tarayıcı penceresinde yetkilendir ve Home Assistant’a dön."
       }
     },
     "error": {
       "mcp_connect": "Bağlantı başarısız. HTTPS adresini ve kimlik doğrulamayı kontrol edin.",
       "mcp_no_tools": "Uygun salt okunur araç bulunamadı.",
-      "mcp_permissions": "Araç seçin, izin sınırını aşmayın ve salt okunur onayını işaretleyin."
+      "mcp_permissions": "Araç seçin, izin sınırını aşmayın ve salt okunur onayını işaretleyin.",
+      "mcp_oauth_discovery": "OAuth keşfi veya istemci kaydı başarısız. HTTPS dönüş adresini, sağlayıcıyı ve PKCE desteğini kontrol edin."
     },
     "abort": {
       "mcp_empty": "Kayıtlı MCP sunucusu yok.",
-      "mcp_limit": "MCP sunucu sınırına ulaşıldı."
+      "mcp_limit": "MCP sunucu sınırına ulaşıldı.",
+      "mcp_oauth_failed": "OAuth girişi başarısız veya süresi doldu. Bağlantıyı yeniden ekleyin.",
+      "mcp_no_tools_oauth": "Yetkilendirme başarılı, ancak uygun salt okunur araç bulunamadı."
     }
   },
   "selector": {
@@ -101,7 +118,8 @@
       "options": {
         "none": "Kimlik doğrulama yok",
         "bearer": "Bearer token",
-        "api_key": "API anahtarı"
+        "api_key": "API anahtarı",
+        "oauth": "OAuth 2.0 (tarayıcıda giriş)"
       }
     }
   }

@@ -84,16 +84,33 @@
         "data": {
           "server": "Server"
         }
+      },
+      "mcp_oauth_config": {
+        "title": "MCP OAuth sign-in",
+        "description": "Leave client ID and secret blank for dynamic registration. The redirect URL must be this Home Assistant instance over HTTPS. Specify a separate authorization issuer only if you trust it.",
+        "data": {
+          "redirect_uri": "Home Assistant redirect URI",
+          "trusted_issuer": "Trusted OAuth issuer (optional)",
+          "client_id": "OAuth client ID (optional)",
+          "client_secret": "OAuth client secret (optional)"
+        }
+      },
+      "mcp_oauth": {
+        "title": "Sign in to MCP account",
+        "description": "Authorize in the new browser window and return to Home Assistant."
       }
     },
     "error": {
       "mcp_connect": "Connection failed. Check the HTTPS endpoint and authentication.",
       "mcp_no_tools": "No eligible read-only tools found.",
-      "mcp_permissions": "Select tools within the limit and confirm read-only permission."
+      "mcp_permissions": "Select tools within the limit and confirm read-only permission.",
+      "mcp_oauth_discovery": "OAuth discovery or registration failed. Check HTTPS callback, provider and PKCE support."
     },
     "abort": {
       "mcp_empty": "No MCP servers configured.",
-      "mcp_limit": "MCP server limit reached."
+      "mcp_limit": "MCP server limit reached.",
+      "mcp_oauth_failed": "OAuth sign-in failed or expired. Reconnect the server.",
+      "mcp_no_tools_oauth": "Authorization succeeded but no eligible read-only tools were found."
     }
   },
   "selector": {
@@ -101,7 +118,8 @@
       "options": {
         "none": "No authentication",
         "bearer": "Bearer token",
-        "api_key": "API key"
+        "api_key": "API key",
+        "oauth": "OAuth 2.0 (browser sign-in)"
       }
     }
   }

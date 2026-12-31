@@ -6,7 +6,7 @@ from homeassistant.helpers import intent
 from homeassistant.util import dt as dt_util
 
 from .client import ReauthRequired
-from . import mcp_store
+from . import mcp_store, async_prepare_mcp_server
 from .mcp import MCPError, answer_with_mcp
 from .const import DEFAULT_PROMPT
 from .local import local_response, cloud_history
@@ -72,8 +72,11 @@ class ChatGPTSubscriptionAgent(conversation.ConversationEntity):
             named = [server for server in servers if server["name"].casefold() in text]
             # Use the configured MCP namespace before web search; never send an
             # explicit private-server question to a public search engine.
+            async def prepare_server(server, tool):
+                return await async_prepare_mcp_server(self.hass, self.entry.entry_id, server, tool)
             answer = await answer_with_mcp(self.entry.runtime_data, self.entry.data["model"],
-                messages, named or servers, DEFAULT_PROMPT, explicit=bool(named)) if servers else None
+                messages, named or servers, DEFAULT_PROMPT, explicit=bool(named),
+                prepare_server=prepare_server) if servers else None
             if answer is not None:
                 chat_log.async_add_assistant_content_without_tools(
                     conversation.AssistantContent(agent_id="chatgpt_subscription_mcp", content=answer))

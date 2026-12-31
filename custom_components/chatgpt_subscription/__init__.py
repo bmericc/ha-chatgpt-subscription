@@ -1,5 +1,6 @@
 """ChatGPT Subscription integration."""
 import logging
+import asyncio
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -10,6 +11,9 @@ from homeassistant.helpers.storage import Store
 
 from .client import Client
 from .const import DOMAIN
+from .mcp import MCPError, fingerprint
+from .mcp_oauth import refresh_server
+from .mcp_callback import setup_callback
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.CONVERSATION]
@@ -28,7 +32,29 @@ def mcp_store(hass, entry_id):
     return Store(hass, 1, f"{DOMAIN}.mcp.{entry_id}", private=True, atomic_writes=True)
 
 
+def mcp_lock(hass, entry_id):
+    return hass.data.setdefault(DOMAIN + ".mcp_locks", {}).setdefault(entry_id, asyncio.Lock())
+
+
+async def async_prepare_mcp_server(hass, entry_id, selected, tool):
+    """Reload permissions and serialize token rotation immediately before a call."""
+    async with mcp_lock(hass, entry_id):
+        store = mcp_store(hass, entry_id)
+        servers = (await store.async_load() or {}).get("servers", [])
+        server = next((s for s in servers if s["id"] == selected["id"]), None)
+        if not server or server["url"] != selected["url"] or not any(
+                fingerprint(t) == fingerprint(tool) for t in server.get("tools", [])):
+            raise MCPError("MCP permission changed")
+        if server["auth"] == "oauth":
+            updated = await refresh_server(server)
+            if updated is not server:
+                await store.async_save({"servers":[updated if s["id"] == server["id"] else s for s in servers]})
+                server = updated
+        return server
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    setup_callback(hass)
     store = credential_store(hass, entry.data["client_id"])
     credentials = await store.async_load()
     if not credentials:
