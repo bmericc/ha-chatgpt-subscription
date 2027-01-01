@@ -42,7 +42,8 @@
           "settings": "Asistan ayarları",
           "mcp_add": "MCP sunucusu ekle",
           "mcp_edit": "MCP sunucusu düzenle / bağlantıyı test et",
-          "mcp_remove": "MCP sunucusu sil"
+          "mcp_remove": "MCP sunucusu sil",
+          "memory": "Kalıcı sohbet hafızası"
         }
       },
       "settings": {
@@ -103,6 +104,15 @@
       "mcp_oauth_retry": {
         "title": "OAuth girişini yeniden dene",
         "description": "Giriş süresi dolmuş veya sağlayıcı reddetmiş olabilir. Yeni giriş bağlantısı oluşturmak için gönderin. Önceki bağlantıyı tekrar kullanmayın."
+      },
+      "memory": {
+        "title": "Kalıcı sohbet hafızası",
+        "description": "Hafıza varsayılan olarak kapalıdır. Seçili ses cihazındaki herkes geçmişi sorabilir veya yeni bilgi ekleyebilir; konuşan kişi doğrulanmaz. Yalnızca özel cihazları seçin. Kimliği doğrulanmış metin oturumlarının ayrı hafızası vardır. Veriler Home Assistant üzerinde saklanır ve sohbet yanıtı için ChatGPT’ye gönderilir. MCP ve web sorguları kaydedilmez. Cihaz seçimi değiştiğinde veya hafıza kapatıldığında tüm kayıtlar silinir.",
+        "data": {
+          "memory_enabled": "Hafızayı etkinleştir",
+          "memory_devices": "Hafızaya izin verilen cihazlar",
+          "memory_clear": "Tüm hafızayı sil"
+        }
       }
     },
     "error": {

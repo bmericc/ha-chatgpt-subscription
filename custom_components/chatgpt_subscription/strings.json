@@ -42,7 +42,8 @@
           "settings": "Assistant settings",
           "mcp_add": "Add MCP server",
           "mcp_edit": "Edit / test MCP server",
-          "mcp_remove": "Remove MCP server"
+          "mcp_remove": "Remove MCP server",
+          "memory": "Persistent conversation memory"
         }
       },
       "settings": {
@@ -103,6 +104,15 @@
       "mcp_oauth_retry": {
         "title": "Retry OAuth sign-in",
         "description": "Sign-in may have expired or been rejected. Submit to create a fresh authorization link; do not reuse the previous link."
+      },
+      "memory": {
+        "title": "Persistent conversation memory",
+        "description": "Off by default. Anyone using a selected voice device can recall and add memories; speakers are not authenticated. Select private devices only. Authenticated text users have separate memory. Data is stored in Home Assistant and sent to ChatGPT for conversation responses. MCP and web turns are not saved. Changing selected devices or disabling memory clears all records.",
+        "data": {
+          "memory_enabled": "Enable memory",
+          "memory_devices": "Devices allowed to use memory",
+          "memory_clear": "Clear all memory"
+        }
       }
     },
     "error": {

@@ -1,4 +1,6 @@
 """Assist conversation entity with optional read-only Exa MCP fallback."""
+import logging
+
 import aiohttp
 from homeassistant.components import conversation
 from homeassistant.const import MATCH_ALL
@@ -6,12 +8,16 @@ from homeassistant.helpers import intent
 from homeassistant.util import dt as dt_util
 
 from .client import ReauthRequired
-from . import mcp_store, async_prepare_mcp_server
+from . import mcp_store, async_prepare_mcp_server, entry_memory
+from .memory import MEMORY_PROMPT, explicit_note, explicit_live_request, recall_request, memory_scope
 from .mcp import MCPError, MCPFleetUnavailable, answer_with_mcp, route_mcp
 from .const import DEFAULT_PROMPT
 from .local import local_response, cloud_history
 from .protocol import ProtocolError, SearchUnavailable, requires_web_search
 from .exa import search_exa, grounded_messages, with_verified_sources
+
+
+_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -36,7 +42,7 @@ class ChatGPTSubscriptionAgent(conversation.ConversationEntity):
         return MATCH_ALL
 
     async def _async_handle_message(self, user_input, chat_log):
-        """Use HA's session chat log; never use OpenAI persistent conversation storage."""
+        """Use scoped local memory; never use OpenAI persistent conversation storage."""
         language = user_input.language or self.hass.config.language
         if self.entry.options.get("local_control", True):
             try:
@@ -56,7 +62,14 @@ class ChatGPTSubscriptionAgent(conversation.ConversationEntity):
                 return conversation.ConversationResult(
                     response=local, conversation_id=chat_log.conversation_id)
         messages = cloud_history(chat_log.content, user_input)
-        current = requires_web_search(user_input.text)
+        recall = recall_request(user_input.text)
+        private_note = explicit_note(user_input.text)
+        current = requires_web_search(user_input.text) and not recall and (not private_note or explicit_live_request(user_input.text))
+        scope = memory_scope(self.entry.options, user_input)
+        memory = entry_memory(self.hass, self.entry.entry_id) if scope else None
+        generation = None
+        # Tool routing receives only the current utterance when memory is enabled.
+        tool_messages = messages[-1:] if scope or recall or private_note else messages
         instructions = (
             DEFAULT_PROMPT + f" Local date and time: {dt_util.now().isoformat()}. "
             "Use live web search for time-sensitive facts, current news, weather forecasts, "
@@ -74,17 +87,28 @@ class ChatGPTSubscriptionAgent(conversation.ConversationEntity):
             async def prepare_server(server, tool):
                 return await async_prepare_mcp_server(self.hass, self.entry.entry_id, server, tool)
             answer = await answer_with_mcp(self.entry.runtime_data, self.entry.data["model"],
-                messages, selected, DEFAULT_PROMPT, explicit=explicit,
+                tool_messages, selected, DEFAULT_PROMPT, explicit=explicit,
                 prepare_server=prepare_server, fleet=operation=="fleet_health",
-                inventory=operation=="list_servers", query=user_input.text, language=language) if servers else None
+                inventory=operation=="list_servers", query=user_input.text, language=language) if servers and not (recall or private_note) else None
             if answer is not None:
                 chat_log.async_add_assistant_content_without_tools(
                     conversation.AssistantContent(agent_id="chatgpt_subscription_mcp", content=answer))
                 return conversation.async_get_result_from_chat_log(user_input, chat_log)
+            if current and (memory or private_note):
+                messages = messages[-1:]
+            if memory and not current:
+                try:
+                    generation, history = await memory.snapshot(scope)
+                    messages = history + messages[-1:]
+                except Exception:
+                    _LOGGER.warning("Local conversation memory could not be read")
+                instructions += MEMORY_PROMPT + " No live tools are available in this memory response. Do not claim current facts."
+            # Memory or personal recall never enters a tool-enabled model request.
+            use_web = current or not (memory or recall or private_note)
             try:
                 answer = await self.entry.runtime_data.respond(
                     self.entry.data["model"], messages, instructions,
-                    web_search=True, require_search=current)
+                    web_search=use_web, require_search=current and use_web)
             except SearchUnavailable:
                 if current:
                     if not self.entry.options.get("exa_enabled", False):
@@ -122,6 +146,12 @@ class ChatGPTSubscriptionAgent(conversation.ConversationEntity):
             answer = ("ChatGPT şu anda yanıt veremiyor. Lütfen tekrar dene."
                       if language.startswith("tr") else "ChatGPT is unavailable. Please try again.")
         else:
+            if (memory and generation is not None and not current
+                    and scope == memory_scope(self.entry.options, user_input)):
+                try:
+                    await memory.append(scope, generation, user_input.text, answer, dt_util.now().isoformat())
+                except Exception:
+                    _LOGGER.warning("Local conversation memory could not be saved")
             chat_log.async_add_assistant_content_without_tools(
                 conversation.AssistantContent(agent_id=user_input.agent_id, content=answer))
             return conversation.async_get_result_from_chat_log(user_input, chat_log)

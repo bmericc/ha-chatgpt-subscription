@@ -9,9 +9,9 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.network import get_url, NoURLAvailableError
 from homeassistant.helpers.selector import (TextSelector, TextSelectorConfig, TextSelectorType,
-    SelectSelector, SelectSelectorConfig, SelectSelectorMode)
+    SelectSelector, SelectSelectorConfig, SelectSelectorMode, DeviceSelector, DeviceSelectorConfig)
 
-from . import credential_store, mcp_store, mcp_lock
+from . import credential_store, mcp_store, mcp_lock, entry_memory
 from .mcp import MCPError, MAX_SERVERS, MAX_TOOLS, validate_server, discover, fingerprint, READ_ONLY_POLICIES, read_only_permitted
 from .mcp_oauth import (CALLBACK_PATH, https_url, discover_oauth, register_client,
     new_attempt, exchange_code, valid_callback)
@@ -127,7 +127,7 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
         self._store = mcp_store(self.hass, self.config_entry.entry_id)
         self._servers = (await self._store.async_load() or {}).get("servers", [])
         return self.async_show_menu(step_id="init", menu_options=[
-            "settings", "mcp_add", "mcp_edit", "mcp_remove"
+            "settings", "memory", "mcp_add", "mcp_edit", "mcp_remove"
         ])
 
     async def async_step_settings(self, user_input=None):
@@ -142,6 +142,25 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
                     "exa_enabled", False)): bool,
             }),
         )
+
+    async def async_step_memory(self, user_input=None):
+        if user_input is not None:
+            options = self.config_entry.options
+            enabled = user_input["memory_enabled"]
+            devices = user_input.get("memory_devices", [])
+            # Changing access scope, disabling, or explicitly clearing removes old data.
+            if (user_input.get("memory_clear") or not enabled
+                    or set(devices) != set(options.get("memory_devices", []))):
+                await entry_memory(self.hass, self.config_entry.entry_id).clear()
+            return self.async_create_entry(data={**options,
+                "memory_enabled": enabled, "memory_devices": devices})
+        return self.async_show_form(step_id="memory", data_schema=vol.Schema({
+            vol.Required("memory_enabled", default=self.config_entry.options.get(
+                "memory_enabled", False)): bool,
+            vol.Optional("memory_devices", default=self.config_entry.options.get(
+                "memory_devices", [])): DeviceSelector(DeviceSelectorConfig(multiple=True)),
+            vol.Required("memory_clear", default=False): bool,
+        }))
 
     async def _finish(self, servers):
         # Preserve credentials rotated by an in-flight request and unrelated edits.

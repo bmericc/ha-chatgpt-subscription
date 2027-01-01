@@ -2,7 +2,7 @@
 
 Experimental independent HACS custom integration for the official Sign in with ChatGPT plan-usage flow. This is not an official Home Assistant or OpenAI integration.
 
-**0.5.4 development preview:** v0.5.4 parses complete Cockpit inventory/fleet JSON, projects every server to minimal safe fields, and reports exact totals without model counting. v0.5.3 routes Turkish server-status voice queries (including Kokpit/Kokpet recognition variants) to the configured Cockpit MCP, and executes approved fleet_health directly for fleet-wide status. v0.5.2 adds mandatory MCP read-only policies, fail-closed legacy settings, 30-minute local OAuth authorization and fresh-link retry. v0.5.1 adds OAuth authorization, dynamic registration, PKCE and refresh for MCP servers. v0.5.0 adds a configurable, client-side multi-server MCP connector. v0.4.0 adds native local Assist intent routing. v0.1.0 was tested with Home Assistant 2026.12.4 and an authenticated ChatGPT plan for Turkish text conversation. v0.2.0 added hosted web search, whose live search tests were unsuccessful on the tested account. v0.3.0 adds optional Exa MCP fallback. Back up before upgrading.
+**0.6.0 development preview:** adds optional persistent local conversation memory. v0.5.4 parses complete Cockpit inventory/fleet JSON, projects every server to minimal safe fields, and reports exact totals without model counting. v0.5.3 routes Turkish server-status voice queries (including Kokpit/Kokpet recognition variants) to the configured Cockpit MCP, and executes approved fleet_health directly for fleet-wide status. v0.5.2 adds mandatory MCP read-only policies, fail-closed legacy settings, 30-minute local OAuth authorization and fresh-link retry. v0.5.1 adds OAuth authorization, dynamic registration, PKCE and refresh for MCP servers. v0.5.0 adds a configurable, client-side multi-server MCP connector. v0.4.0 adds native local Assist intent routing. v0.1.0 was tested with Home Assistant 2026.12.4 and an authenticated ChatGPT plan for Turkish text conversation. v0.2.0 added hosted web search, whose live search tests were unsuccessful on the tested account. v0.3.0 adds optional Exa MCP fallback. Back up before upgrading.
 
 ## Features
 
@@ -11,7 +11,7 @@ Experimental independent HACS custom integration for the official Sign in with C
 - Account-specific model catalog and test inference during setup.
 - Refresh-token rotation serialized per entry; protected local credential storage. Revocation attempted on removal.
 - Text responses suitable for Home Assistant's existing speech-to-text and text-to-speech.
-- Conversation context comes from the current Home Assistant chat session, with a bounded recent history.
+- Conversation context comes from the current Home Assistant chat session by default. Opt-in persistent memory retains up to 40 ordinary turns and 30 explicitly remembered notes per approved device or authenticated text user.
 - Turkish and English setup translations.
 - Hosted OpenAI Web Search for current news, weather, and other fresh information. Explicit Turkish/English freshness cues require a completed search and source citations; regular chat can use automatic search.
 - Optional read-only Exa MCP fallback (disabled by default). No Exa API key is needed for the hosted keyless service within its rate limits.
@@ -32,7 +32,7 @@ Requires Home Assistant 2026.12 or newer (target, not verified minimum). Back up
 
 ### Upgrade from earlier versions
 
-Back up, replace only the integration directory with the v0.5.4 release, validate configuration and restart HA. Existing OAuth credentials, conversation agent and Assist profiles are retained; do not remove the existing config entry. No new scope or separately billed API key is required by this implementation.
+Back up, replace only the integration directory with the v0.6.0 release, validate configuration and restart HA. Existing OAuth credentials, conversation agent and Assist profiles are retained; do not remove the existing config entry. No new scope or separately billed API key is required by this implementation.
 
 **Local Home Assistant commands** is enabled by default. Manage entity exposure in Settings → Voice assistants → Expose; native commands use the original Assist context and language. A recognized local response (including errors) is returned unchanged. Local commands and responses are excluded from subsequent cloud chat history. Unmatched requests continue to ChatGPT; this does not let the model call arbitrary services or translate unsupported phrasing into device actions. Local STT/TTS must be configured separately for offline voice.
 
@@ -41,6 +41,12 @@ Enable **Exa MCP fallback** under the integration's Configure options if you con
 Ask the new agent, e.g. “Bugün Ankara'da hava nasıl?” or “Bugünün güncel haberlerini kaynaklarıyla özetle.” The same web search tool handles weather and news; no separate provider is configured. If the selected model or account rejects web search, Exa is used if enabled. If neither provides usable evidence, the assistant explicitly reports that live facts cannot be verified. Test a normal conversation as well.
 
 For a text-only test, select the new agent in Assist or use the `conversation.process` action with a short prompt. Then test speech via the new pipeline. Check that a subsequent question retains context and the existing assistant still works.
+
+## Persistent conversation memory
+
+Open Configure → Persistent conversation memory and enable it only for a private voice device. Select its Home Assistant device entry. Authenticated text users have their own separate memory; unapproved or unidentified voice devices have no persistent memory. Anyone using an approved speaker can recall or add its memories; speaker identity is not verified. This is not suitable for public or guest-accessible speakers.
+
+The latest 40 successful ordinary user/assistant turns (up to 1,600 characters per message) persist in private Home Assistant storage, across new conversations and restarts. Say “Bunu hatırla” or “Remember this” along with a fact to keep up to 30 additional notes beyond the rolling history. Dates are included for recall. The model context is bounded to roughly 24,000 characters, prioritizing recent dialogue and explicit notes; older or long turns may not be available to the model. There is no automatic account-memory synchronization. No separate inference is needed to store turns. Memory is sent to the selected ChatGPT model for ordinary responses; it is not passed to MCP or hosted web search. Explicit live-information requests use the current query only; ordinary memory-enabled conversation disables automatic web search. Native local commands, MCP results and explicit live-search turns are not stored. Keep backups secure. Disable memory, change the selected devices, or choose Clear all memory to delete the records for the entry; backups are unaffected. Uninstalling the integration removes active memory storage.
 
 ## Generic MCP client
 

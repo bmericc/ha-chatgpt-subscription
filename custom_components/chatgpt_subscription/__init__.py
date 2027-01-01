@@ -10,6 +10,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 
 from .client import Client
+from .memory import Memory
 from .const import DOMAIN
 from .mcp import MCPError, fingerprint, read_only_permitted
 from .mcp_oauth import refresh_server
@@ -30,6 +31,15 @@ def credential_store(hass, client_id):
 def mcp_store(hass, entry_id):
     """Separate private storage for endpoint credentials and approved tool schemas."""
     return Store(hass, 1, f"{DOMAIN}.mcp.{entry_id}", private=True, atomic_writes=True)
+
+
+def entry_memory(hass, entry_id):
+    """Keep one memory store and lock per configuration entry."""
+    memories = hass.data.setdefault(DOMAIN + ".memory", {})
+    if entry_id not in memories:
+        memories[entry_id] = Memory(Store(
+            hass, 1, f"{DOMAIN}.memory.{entry_id}", private=True, atomic_writes=True))
+    return memories[entry_id]
 
 
 def mcp_lock(hass, entry_id):
@@ -69,6 +79,8 @@ async def async_unload_entry(hass, entry):
 
 
 async def async_remove_entry(hass, entry):
+    await entry_memory(hass, entry.entry_id).clear()
+    hass.data.get(DOMAIN + ".memory", {}).pop(entry.entry_id, None)
     await mcp_store(hass, entry.entry_id).async_remove()
     store = credential_store(hass, entry.data["client_id"])
     credentials = await store.async_load()
