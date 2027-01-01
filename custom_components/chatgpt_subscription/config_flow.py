@@ -12,7 +12,7 @@ from homeassistant.helpers.selector import (TextSelector, TextSelectorConfig, Te
     SelectSelector, SelectSelectorConfig, SelectSelectorMode, DeviceSelector, DeviceSelectorConfig)
 
 from . import credential_store, mcp_store, mcp_lock, entry_memory
-from .mcp import MCPError, MAX_SERVERS, MAX_TOOLS, validate_server, discover, fingerprint, READ_ONLY_POLICIES, read_only_permitted
+from .mcp import MCPError, MAX_SERVERS, MAX_TOOLS, validate_server, discover, fingerprint, READ_ONLY_POLICIES, tool_permitted
 from .mcp_oauth import (CALLBACK_PATH, https_url, discover_oauth, register_client,
     new_attempt, exchange_code, valid_callback)
 from .mcp_callback import register_pending
@@ -226,7 +226,10 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
                 if policy not in READ_ONLY_POLICIES:
                     raise MCPError("Read-only policy is required")
                 server.update({"id":old.get("id") or uuid.uuid4().hex,
-                              "read_only":True,"read_only_policy":policy})
+                              "read_only":user_input.get("read_only", True) is not False,"read_only_policy":policy,
+                              "memory_provider":user_input.get("memory_provider", False) is True})
+                if server.get("memory_provider") and server["auth"] != "oauth":
+                    raise MCPError("Shared Memory requires dedicated OAuth")
                 if server["auth"] == "oauth":
                     self._draft = server
                     return await self.async_step_mcp_oauth_config()
@@ -248,6 +251,8 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
                 vol.Required("auth", default=values.get("auth", "oauth")): SelectSelector(
                     SelectSelectorConfig(options=["oauth", "none", "bearer", "api_key"],
                                          translation_key="mcp_auth", mode=SelectSelectorMode.DROPDOWN)),
+                vol.Required("read_only", default=values.get("read_only", True)): bool,
+                vol.Required("memory_provider", default=values.get("memory_provider", False)): bool,
                 vol.Required("read_only_policy", default=values.get("read_only_policy","strict")): SelectSelector(
                     SelectSelectorConfig(options=["strict","reviewed"],translation_key="mcp_read_only",
                                          mode=SelectSelectorMode.DROPDOWN)),
@@ -270,6 +275,10 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
                 if parsed.path != CALLBACK_PATH or parsed.query:
                     raise MCPError("Invalid Home Assistant callback")
                 self._oauth_meta = await discover_oauth(self._draft["url"], user_input.get("trusted_issuer",""))
+                # A Memory endpoint must request only the dedicated voice scopes.
+                if self._draft.get("memory_provider"):
+                    self._oauth_meta = {**self._oauth_meta, "scope":"memory:read:voice" +
+                        (" memory:write:voice" if self._draft.get("read_only") is False else "")}
                 self._oauth_client = await register_client(self._oauth_meta, redirect,
                     user_input.get("client_id",""), user_input.get("client_secret",""))
                 self._oauth_redirect = redirect
@@ -329,9 +338,9 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
         remaining = MAX_TOOLS - sum(len(s.get("tools", [])) for s in others)
         if user_input is not None:
             chosen = user_input.get("tools", [])
-            if (not user_input.get("read_only") or not chosen or len(chosen) > remaining
+            if (not user_input.get("approve_tools") or not chosen or len(chosen) > remaining
                     or not set(chosen) <= self._discovered.keys()
-                    or not all(read_only_permitted(self._draft,self._discovered[name]) for name in chosen)):
+                    or not all(tool_permitted(self._draft,self._discovered[name]) for name in chosen)):
                 errors["base"] = "mcp_permissions"
             else:
                 self._draft["tools"] = [self._discovered[name] for name in chosen]
@@ -343,8 +352,8 @@ class ChatGPTSubscriptionOptionsFlow(config_entries.OptionsFlowWithReload):
             description_placeholders={"count": str(len(self._discovered)), "limit": str(max(0, remaining))},
             data_schema=vol.Schema({
                 vol.Required("tools", default=default): SelectSelector(SelectSelectorConfig(
-                    options=[{"value": name, "label": name + " — " + t["description"][:90]}
+                    options=[{"value": name, "label": name + (" [WRITE]" if t.get("read_only_hint") is False else " [READ]") + " — " + t["description"][:90]}
                              for name, t in sorted(self._discovered.items())],
                     multiple=True, mode=SelectSelectorMode.LIST)),
-                vol.Required("read_only", default=False): bool,
+                vol.Required("approve_tools", default=False): bool,
             }))

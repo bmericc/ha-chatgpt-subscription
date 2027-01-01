@@ -149,7 +149,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(m.MCPError):
                     await m.execute(s, bad, {})
             with self.assertRaises(m.MCPError):
-                await m.execute({**s, "read_only": False}, s["tools"][0], {})
+                await m.execute({**s, "read_only": False, "read_only_policy":None}, s["tools"][0], {})
             network.assert_not_awaited()
 
     async def test_redact_tool_result(self):

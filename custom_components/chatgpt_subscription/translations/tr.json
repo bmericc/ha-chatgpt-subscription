@@ -56,22 +56,24 @@
       },
       "mcp_server": {
         "title": "MCP bağlantısı",
-        "description": "HTTPS Streamable HTTP uç noktası. Kimlik bilgileri yalnızca bu sunucuya gönderilir. Düzenlemede aynı uç nokta için mevcut kimlik bilgisini korumak üzere alanı boş bırakın. Yazma işlemleri yasaktır. Herkese açık ortamlar için yalnızca gerekli ve paylaşılabilir verileri döndüren araçları seçin.",
+        "description": "Her bağlantı için salt okunur erişim seçin. Memory MCP kutusu yalnız hafıza araçlarına ve sesli OAuth kapsamlarına izin verir. Yazma açık olsa bile yıkıcı araçlar engellenir.",
         "data": {
           "name": "Sunucu adı",
           "url": "MCP HTTPS adresi",
           "auth": "Kimlik doğrulama",
           "header": "API anahtarı başlığı",
           "secret": "Token / API anahtarı",
-          "read_only_policy": "Salt okunur erişim"
+          "read_only_policy": "Okuma aracı denetim politikası",
+          "read_only": "Salt okunur (varsayılan açık)",
+          "memory_provider": "Ortak Memory MCP sağlayıcısı"
         }
       },
       "mcp_tools": {
         "title": "MCP araç izinleri",
-        "description": "Bağlantı başarılı. {count} uygun araç bulundu. En fazla {limit} araç seçin. Yalnızca güvenilir ve salt okunur araçları seçin; sonuçları ChatGPT modeline gönderilir. Sunucu izinlerini de salt okunur olarak sınırlandırın; araç işaretleri tek başına güvenlik garantisi değildir.",
+        "description": "Bağlantı başarılı. {count} uygun araç. En fazla {limit} araç seçin ve onaylayın. Yazma araçlarını yalnız güvenilir ve gerekli ise seçin. Herkesin mikrofona erişebileceğini unutmayın.",
         "data": {
           "tools": "İzin verilen araçlar",
-          "read_only": "Seçilen araçların gerçekten salt okunur ve herkesle paylaşılabilir olduğunu doğruluyorum"
+          "approve_tools": "Seçilen araçları ve bağlantının izinlerini onaylıyorum"
         }
       },
       "mcp_edit": {

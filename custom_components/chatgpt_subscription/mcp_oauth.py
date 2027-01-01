@@ -266,6 +266,12 @@ async def exchange_code(meta, client, attempt, data):
               "token_endpoint":meta["token_endpoint"],**client}
     payload = await token_request(record,{"grant_type":"authorization_code",
         "code":data["code"],"redirect_uri":attempt["redirect_uri"],"code_verifier":attempt["verifier"]})
+    requested = set(meta.get("scope", "").split())
+    if "memory:read:voice" in requested:
+        granted = payload.get("scope", meta["scope"])
+        if not isinstance(granted, str) or not set(granted.split()) <= requested or "memory:read:voice" not in granted.split():
+            raise MCPError("Memory OAuth scope mismatch")
+        record["memory_scopes"] = sorted(set(granted.split()))
     return {**record,**token_record(payload)}
 
 
@@ -276,5 +282,11 @@ async def refresh_server(server):
     if not record.get("refresh_token"):
         raise MCPError("OAuth grant expired; reconnect server")
     payload = await token_request(record,{"grant_type":"refresh_token","refresh_token":record["refresh_token"]})
+    if "memory_scopes" in record and "scope" in payload:
+        granted = payload["scope"]
+        if not isinstance(granted, str) or not set(granted.split()) <= set(record["memory_scopes"]):
+            raise MCPError("Memory OAuth refresh scope mismatch")
     newer = {**record,**token_record(payload,record)}
+    if "memory_scopes" in record and "scope" in payload:
+        newer["memory_scopes"] = sorted(set(payload["scope"].split()))
     return {**server,"secret":newer["access_token"],"oauth":newer}
