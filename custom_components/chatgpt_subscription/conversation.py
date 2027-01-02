@@ -14,6 +14,7 @@ from .mcp import MCPError, MCPFleetUnavailable, answer_with_mcp, route_mcp
 from .shared_memory import request_kind, shared_memory_action
 from .const import DEFAULT_PROMPT
 from .local import local_response, cloud_history
+from .music import parse as parse_music, music_response
 from .protocol import ProtocolError, SearchUnavailable, requires_web_search
 from .exa import search_exa, grounded_messages, with_verified_sources
 
@@ -47,7 +48,11 @@ class ChatGPTSubscriptionAgent(conversation.ConversationEntity):
         language = user_input.language or self.hass.config.language
         if self.entry.options.get("local_control", True):
             try:
-                local = await local_response(self.hass, user_input, chat_log, conversation)
+                music = parse_music(user_input.text)
+                if music is not None:
+                    local = await music_response(self.hass, user_input, music)
+                else:
+                    local = await local_response(self.hass, user_input, chat_log, conversation)
             except Exception:
                 # An intent may already have acted. Never retry it or send it to the cloud.
                 local = intent.IntentResponse(language=language)
